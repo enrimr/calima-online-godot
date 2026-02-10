@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Calima Online"
 config/description="MMORPG inspirado en Argentum Online"
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/LoginScreen.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
 

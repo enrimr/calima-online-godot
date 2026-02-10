@@ -1,0 +1,727 @@
+extends Control
+
+## Login Screen - Sistema de autenticación y selección de personajes
+## Portado desde calima-online-client/js/ui/LoginScreen.js
+
+signal login_complete(online: bool, user_data: Dictionary, character_data: Dictionary)
+
+enum Screen {
+	HOME,
+	LOGIN,
+	REGISTER,
+	CHARACTERS,
+	CREATE_CHARACTER
+}
+
+var current_screen: Screen = Screen.HOME
+var user_data: Dictionary = {}
+var characters: Array = []
+var max_characters: int = 5
+
+# Character creation data
+var creation_data: Dictionary = {
+	"name": "",
+	"class": "",
+	"race": "",
+	"tunic_color": "",
+	"skin_color": "",
+	"hair_color": "",
+	"hair_style": ""
+}
+
+func _ready() -> void:
+	# Configurar para ocupar toda la pantalla
+	anchor_right = 1.0
+	anchor_bottom = 1.0
+	
+	# Crear UI
+	_create_ui()
+	
+	# Mostrar pantalla de inicio
+	show_screen(Screen.HOME)
+	
+	print("✅ LoginScreen inicializado")
+
+func _create_ui() -> void:
+	# Crear fondo
+	var bg = ColorRect.new()
+	bg.name = "Background"
+	bg.color = Color(0.1, 0.1, 0.15)
+	bg.anchor_right = 1.0
+	bg.anchor_bottom = 1.0
+	add_child(bg)
+	
+	# Crear contenedor principal
+	var main_container = MarginContainer.new()
+	main_container.name = "MainContainer"
+	main_container.anchor_right = 1.0
+	main_container.anchor_bottom = 1.0
+	main_container.add_theme_constant_override("margin_left", 50)
+	main_container.add_theme_constant_override("margin_top", 50)
+	main_container.add_theme_constant_override("margin_right", 50)
+	main_container.add_theme_constant_override("margin_bottom", 50)
+	add_child(main_container)
+	
+	# Crear VBox para contenido
+	var vbox = VBoxContainer.new()
+	vbox.name = "VBox"
+	main_container.add_child(vbox)
+	
+	# Logo/Título
+	var title = Label.new()
+	title.name = "Title"
+	title.text = "CALIMA ONLINE"
+	title.add_theme_font_size_override("font_size", 48)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	
+	# Descripción
+	var description = Label.new()
+	description.name = "Description"
+	description.text = "Explore a fantastic world inspired by the Canary Islands"
+	description.add_theme_font_size_override("font_size", 18)
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	description.modulate = Color(0.8, 0.8, 0.8)
+	vbox.add_child(description)
+	
+	# Spacer
+	var spacer = Control.new()
+	spacer.custom_minimum_size = Vector2(0, 50)
+	vbox.add_child(spacer)
+	
+	# Panel principal (se cambiará según la pantalla)
+	var panel_container = PanelContainer.new()
+	panel_container.name = "PanelContainer"
+	panel_container.custom_minimum_size = Vector2(600, 400)
+	panel_container.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(panel_container)
+	
+	# Contenedor de paneles
+	var panels_vbox = VBoxContainer.new()
+	panels_vbox.name = "PanelsVBox"
+	panel_container.add_child(panels_vbox)
+	
+	# Crear paneles de cada pantalla
+	_create_home_panel(panels_vbox)
+	_create_login_panel(panels_vbox)
+	_create_register_panel(panels_vbox)
+	_create_characters_panel(panels_vbox)
+	_create_character_creation_panel(panels_vbox)
+
+func _create_home_panel(parent: VBoxContainer) -> void:
+	var panel = VBoxContainer.new()
+	panel.name = "HomePanel"
+	panel.visible = false
+	parent.add_child(panel)
+	
+	# Título
+	var title = Label.new()
+	title.text = "Welcome to Calima Online"
+	title.add_theme_font_size_override("font_size", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(title)
+	
+	# Spacer
+	var spacer = Control.new()
+	spacer.custom_minimum_size = Vector2(0, 30)
+	panel.add_child(spacer)
+	
+	# Botón Jugar Local
+	var local_button = Button.new()
+	local_button.name = "PlayLocalButton"
+	local_button.text = "🎮 Play in Local Mode"
+	local_button.custom_minimum_size = Vector2(400, 60)
+	local_button.add_theme_font_size_override("font_size", 20)
+	local_button.pressed.connect(_on_play_local_pressed)
+	panel.add_child(local_button)
+	
+	# Spacer
+	var spacer2 = Control.new()
+	spacer2.custom_minimum_size = Vector2(0, 20)
+	panel.add_child(spacer2)
+	
+	# Botón Jugar Online
+	var online_button = Button.new()
+	online_button.name = "PlayOnlineButton"
+	online_button.text = "🌐 Play in Multiplayer Mode"
+	online_button.custom_minimum_size = Vector2(400, 60)
+	online_button.add_theme_font_size_override("font_size", 20)
+	online_button.pressed.connect(_on_play_online_pressed)
+	panel.add_child(online_button)
+	
+	# Centrar botones
+	local_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	online_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+func _create_login_panel(parent: VBoxContainer) -> void:
+	var panel = VBoxContainer.new()
+	panel.name = "LoginPanel"
+	panel.visible = false
+	parent.add_child(panel)
+	
+	# Título
+	var title = Label.new()
+	title.text = "Log In"
+	title.add_theme_font_size_override("font_size", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(title)
+	
+	# Spacer
+	var spacer = Control.new()
+	spacer.custom_minimum_size = Vector2(0, 20)
+	panel.add_child(spacer)
+	
+	# Campo usuario
+	var username_label = Label.new()
+	username_label.text = "Username:"
+	panel.add_child(username_label)
+	
+	var username_input = LineEdit.new()
+	username_input.name = "UsernameInput"
+	username_input.placeholder_text = "Enter your username"
+	username_input.custom_minimum_size = Vector2(400, 40)
+	panel.add_child(username_input)
+	
+	# Campo contraseña
+	var password_label = Label.new()
+	password_label.text = "Password:"
+	panel.add_child(password_label)
+	
+	var password_input = LineEdit.new()
+	password_input.name = "PasswordInput"
+	password_input.placeholder_text = "Enter your password"
+	password_input.secret = true
+	password_input.custom_minimum_size = Vector2(400, 40)
+	panel.add_child(password_input)
+	
+	# Spacer
+	var spacer2 = Control.new()
+	spacer2.custom_minimum_size = Vector2(0, 20)
+	panel.add_child(spacer2)
+	
+	# Botón login
+	var login_button = Button.new()
+	login_button.name = "LoginButton"
+	login_button.text = "Log In"
+	login_button.custom_minimum_size = Vector2(200, 50)
+	login_button.pressed.connect(_on_login_pressed)
+	panel.add_child(login_button)
+	
+	# Link a registro
+	var register_link = LinkButton.new()
+	register_link.text = "Don't have an account? Register here"
+	register_link.pressed.connect(func(): show_screen(Screen.REGISTER))
+	panel.add_child(register_link)
+	
+	# Botón volver
+	var back_button = Button.new()
+	back_button.text = "← Back"
+	back_button.custom_minimum_size = Vector2(100, 40)
+	back_button.pressed.connect(func(): show_screen(Screen.HOME))
+	panel.add_child(back_button)
+
+func _create_register_panel(parent: VBoxContainer) -> void:
+	var panel = VBoxContainer.new()
+	panel.name = "RegisterPanel"
+	panel.visible = false
+	parent.add_child(panel)
+	
+	# Título
+	var title = Label.new()
+	title.text = "Create Account"
+	title.add_theme_font_size_override("font_size", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(title)
+	
+	# Campo usuario
+	var username_label = Label.new()
+	username_label.text = "Username:"
+	panel.add_child(username_label)
+	
+	var username_input = LineEdit.new()
+	username_input.name = "UsernameInput"
+	username_input.placeholder_text = "Choose a username"
+	username_input.custom_minimum_size = Vector2(400, 40)
+	panel.add_child(username_input)
+	
+	# Campo email
+	var email_label = Label.new()
+	email_label.text = "Email:"
+	panel.add_child(email_label)
+	
+	var email_input = LineEdit.new()
+	email_input.name = "EmailInput"
+	email_input.placeholder_text = "your@email.com"
+	email_input.custom_minimum_size = Vector2(400, 40)
+	panel.add_child(email_input)
+	
+	# Campo contraseña
+	var password_label = Label.new()
+	password_label.text = "Password:"
+	panel.add_child(password_label)
+	
+	var password_input = LineEdit.new()
+	password_input.name = "PasswordInput"
+	password_input.placeholder_text = "Choose a password"
+	password_input.secret = true
+	password_input.custom_minimum_size = Vector2(400, 40)
+	panel.add_child(password_input)
+	
+	# Botón registro
+	var register_button = Button.new()
+	register_button.name = "RegisterButton"
+	register_button.text = "Create Account"
+	register_button.custom_minimum_size = Vector2(200, 50)
+	register_button.pressed.connect(_on_register_pressed)
+	panel.add_child(register_button)
+	
+	# Link a login
+	var login_link = LinkButton.new()
+	login_link.text = "Already have an account? Log in here"
+	login_link.pressed.connect(func(): show_screen(Screen.LOGIN))
+	panel.add_child(login_link)
+	
+	# Botón volver
+	var back_button = Button.new()
+	back_button.text = "← Back"
+	back_button.pressed.connect(func(): show_screen(Screen.HOME))
+	panel.add_child(back_button)
+
+func _create_characters_panel(parent: VBoxContainer) -> void:
+	var panel = VBoxContainer.new()
+	panel.name = "CharactersPanel"
+	panel.visible = false
+	parent.add_child(panel)
+	
+	# Título
+	var title = Label.new()
+	title.text = "Select Your Character"
+	title.add_theme_font_size_override("font_size", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(title)
+	
+	# Grid de personajes
+	var characters_grid = GridContainer.new()
+	characters_grid.name = "CharactersGrid"
+	characters_grid.columns = 3
+	characters_grid.add_theme_constant_override("h_separation", 20)
+	characters_grid.add_theme_constant_override("v_separation", 20)
+	panel.add_child(characters_grid)
+	
+	# Botón logout
+	var logout_button = Button.new()
+	logout_button.text = "Log Out"
+	logout_button.pressed.connect(_on_logout_pressed)
+	panel.add_child(logout_button)
+
+func _create_character_creation_panel(parent: VBoxContainer) -> void:
+	var panel = ScrollContainer.new()
+	panel.name = "CreateCharacterPanel"
+	panel.visible = false
+	panel.custom_minimum_size = Vector2(600, 500)
+	parent.add_child(panel)
+	
+	var vbox = VBoxContainer.new()
+	panel.add_child(vbox)
+	
+	# Título
+	var title = Label.new()
+	title.text = "Create Character"
+	title.add_theme_font_size_override("font_size", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	
+	# Nombre
+	var name_label = Label.new()
+	name_label.text = "Character Name:"
+	vbox.add_child(name_label)
+	
+	var name_input = LineEdit.new()
+	name_input.name = "NameInput"
+	name_input.placeholder_text = "3-20 characters"
+	name_input.max_length = 20
+	name_input.text_changed.connect(func(new_text): creation_data.name = new_text)
+	vbox.add_child(name_input)
+	
+	# Vista previa
+	var preview_label = Label.new()
+	preview_label.text = "Preview:"
+	vbox.add_child(preview_label)
+	
+	var preview = ColorRect.new()
+	preview.name = "CharacterPreview"
+	preview.custom_minimum_size = Vector2(100, 100)
+	preview.color = Color(0.2, 0.2, 0.3)
+	vbox.add_child(preview)
+	
+	# Clase
+	_add_class_selection(vbox)
+	
+	# Raza
+	_add_race_selection(vbox)
+	
+	# Colores
+	_add_color_selection(vbox)
+	
+	# Botones
+	var buttons_hbox = HBoxContainer.new()
+	vbox.add_child(buttons_hbox)
+	
+	var back_button = Button.new()
+	back_button.text = "← Back"
+	back_button.pressed.connect(func(): show_screen(Screen.CHARACTERS))
+	buttons_hbox.add_child(back_button)
+	
+	var create_button = Button.new()
+	create_button.name = "CreateButton"
+	create_button.text = "Create Character"
+	create_button.pressed.connect(_on_create_character_pressed)
+	buttons_hbox.add_child(create_button)
+
+func _add_class_selection(parent: VBoxContainer) -> void:
+	var label = Label.new()
+	label.text = "Class/Profession:"
+	parent.add_child(label)
+	
+	var grid = GridContainer.new()
+	grid.name = "ClassesGrid"
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	parent.add_child(grid)
+	
+	for class_key in CharacterCustomization.CLASSES.keys():
+		var class_data = CharacterCustomization.CLASSES[class_key]
+		var button = Button.new()
+		button.text = "%s %s" % [class_data.icon, class_data.name]
+		button.custom_minimum_size = Vector2(150, 50)
+		button.toggle_mode = true
+		button.pressed.connect(func(): _select_class(class_data.id, button))
+		grid.add_child(button)
+
+func _add_race_selection(parent: VBoxContainer) -> void:
+	var label = Label.new()
+	label.text = "Race:"
+	parent.add_child(label)
+	
+	var grid = GridContainer.new()
+	grid.name = "RacesGrid"
+	grid.columns = 3
+	parent.add_child(grid)
+	
+	for race_key in CharacterCustomization.RACES.keys():
+		var race_data = CharacterCustomization.RACES[race_key]
+		var button = Button.new()
+		button.text = "%s %s" % [race_data.icon, race_data.name]
+		button.custom_minimum_size = Vector2(150, 50)
+		button.toggle_mode = true
+		button.pressed.connect(func(): _select_race(race_data.id, button))
+		grid.add_child(button)
+
+func _add_color_selection(parent: VBoxContainer) -> void:
+	# Túnica
+	var tunic_label = Label.new()
+	tunic_label.text = "Tunic Color:"
+	parent.add_child(tunic_label)
+	
+	var tunic_grid = GridContainer.new()
+	tunic_grid.name = "TunicColorsGrid"
+	tunic_grid.columns = 5
+	parent.add_child(tunic_grid)
+	
+	for color_key in CharacterCustomization.TUNIC_COLORS.keys():
+		var color_data = CharacterCustomization.TUNIC_COLORS[color_key]
+		var button = ColorRect.new()
+		button.custom_minimum_size = Vector2(40, 40)
+		button.color = Color(color_data.hex)
+		tunic_grid.add_child(button)
+		
+		# Hacer clickeable con Control wrapper
+		var wrapper = Control.new()
+		wrapper.custom_minimum_size = Vector2(40, 40)
+		wrapper.mouse_filter = Control.MOUSE_FILTER_PASS
+		wrapper.gui_input.connect(func(event): 
+			if event is InputEventMouseButton and event.pressed:
+				_select_tunic_color(color_data.id)
+		)
+		button.add_child(wrapper)
+	
+	# Piel
+	var skin_label = Label.new()
+	skin_label.text = "Skin Color:"
+	parent.add_child(skin_label)
+	
+	var skin_grid = GridContainer.new()
+	skin_grid.name = "SkinColorsGrid"
+	skin_grid.columns = 5
+	parent.add_child(skin_grid)
+	
+	for color_key in CharacterCustomization.SKIN_COLORS.keys():
+		var color_data = CharacterCustomization.SKIN_COLORS[color_key]
+		var button = ColorRect.new()
+		button.custom_minimum_size = Vector2(40, 40)
+		button.color = Color(color_data.hex)
+		skin_grid.add_child(button)
+		
+		var wrapper = Control.new()
+		wrapper.custom_minimum_size = Vector2(40, 40)
+		wrapper.mouse_filter = Control.MOUSE_FILTER_PASS
+		wrapper.gui_input.connect(func(event):
+			if event is InputEventMouseButton and event.pressed:
+				_select_skin_color(color_data.id)
+		)
+		button.add_child(wrapper)
+
+func show_screen(screen: Screen) -> void:
+	current_screen = screen
+	
+	# Ocultar todos los paneles
+	var panels_vbox = get_node_or_null("MainContainer/VBox/PanelContainer/PanelsVBox")
+	if not panels_vbox:
+		return
+	
+	for child in panels_vbox.get_children():
+		child.visible = false
+	
+	# Mostrar panel correspondiente
+	match screen:
+		Screen.HOME:
+			panels_vbox.get_node("HomePanel").visible = true
+		Screen.LOGIN:
+			panels_vbox.get_node("LoginPanel").visible = true
+		Screen.REGISTER:
+			panels_vbox.get_node("RegisterPanel").visible = true
+		Screen.CHARACTERS:
+			panels_vbox.get_node("CharactersPanel").visible = true
+			_refresh_characters_list()
+		Screen.CREATE_CHARACTER:
+			panels_vbox.get_node("CreateCharacterPanel").visible = true
+			_reset_creation_data()
+
+func _on_play_local_pressed() -> void:
+	print("🎮 Starting local game")
+	_start_game(false, {}, {})
+
+func _on_play_online_pressed() -> void:
+	if user_data.is_empty():
+		show_screen(Screen.LOGIN)
+	else:
+		show_screen(Screen.CHARACTERS)
+
+func _on_login_pressed() -> void:
+	var username_input = get_node("MainContainer/VBox/PanelContainer/PanelsVBox/LoginPanel/UsernameInput")
+	var password_input = get_node("MainContainer/VBox/PanelContainer/PanelsVBox/LoginPanel/PasswordInput")
+	
+	var username = username_input.text.strip_edges()
+	var password = password_input.text
+	
+	if username.is_empty() or password.is_empty():
+		print("❌ Username and password required")
+		return
+	
+	# Por ahora, login simplificado (TODO: conectar con servidor)
+	user_data = {
+		"username": username,
+		"id": "temp_" + username
+	}
+	
+	print("✅ Logged in as: %s" % username)
+	show_screen(Screen.CHARACTERS)
+
+func _on_register_pressed() -> void:
+	print("📝 Register functionality - TBD")
+	show_screen(Screen.LOGIN)
+
+func _on_logout_pressed() -> void:
+	user_data.clear()
+	characters.clear()
+	show_screen(Screen.HOME)
+
+func _refresh_characters_list() -> void:
+	var grid = get_node_or_null("MainContainer/VBox/PanelContainer/PanelsVBox/CharactersPanel/CharactersGrid")
+	if not grid:
+		return
+	
+	# Limpiar grid
+	for child in grid.get_children():
+		child.queue_free()
+	
+	# Añadir personajes existentes
+	for i in range(characters.size()):
+		var char = characters[i]
+		_add_character_slot(grid, char, i)
+	
+	# Añadir botón crear si hay espacio
+	if characters.size() < max_characters:
+		_add_create_slot(grid)
+	
+	# Añadir slots vacíos
+	for i in range(characters.size() + 1, max_characters):
+		_add_empty_slot(grid)
+
+func _add_character_slot(parent: GridContainer, char: Dictionary, index: int) -> void:
+	var slot = PanelContainer.new()
+	slot.custom_minimum_size = Vector2(180, 200)
+	parent.add_child(slot)
+	
+	var vbox = VBoxContainer.new()
+	slot.add_child(vbox)
+	
+	# Nombre
+	var name_label = Label.new()
+	name_label.text = char.name
+	name_label.add_theme_font_size_override("font_size", 18)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(name_label)
+	
+	# Clase y raza
+	var info_label = Label.new()
+	info_label.text = "%s - %s" % [char.get("class", "Warrior"), char.get("race", "Human")]
+	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(info_label)
+	
+	# Nivel
+	var level_label = Label.new()
+	level_label.text = "Level %d" % char.get("level", 1)
+	vbox.add_child(level_label)
+	
+	# Botón jugar
+	var play_button = Button.new()
+	play_button.text = "Play"
+	play_button.pressed.connect(func(): _play_with_character(index))
+	vbox.add_child(play_button)
+	
+	# Botón eliminar
+	var delete_button = Button.new()
+	delete_button.text = "Delete"
+	delete_button.pressed.connect(func(): _delete_character(index))
+	vbox.add_child(delete_button)
+
+func _add_create_slot(parent: GridContainer) -> void:
+	var slot = Button.new()
+	slot.text = "+ Create New\nCharacter"
+	slot.custom_minimum_size = Vector2(180, 200)
+	slot.pressed.connect(func(): show_screen(Screen.CREATE_CHARACTER))
+	parent.add_child(slot)
+
+func _add_empty_slot(parent: GridContainer) -> void:
+	var slot = PanelContainer.new()
+	slot.custom_minimum_size = Vector2(180, 200)
+	parent.add_child(slot)
+	
+	var label = Label.new()
+	label.text = "Empty Slot"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.modulate = Color(0.5, 0.5, 0.5)
+	slot.add_child(label)
+
+func _select_class(class_id: String, button: Button) -> void:
+	creation_data.class = class_id
+	# Deseleccionar otros
+	var grid = button.get_parent()
+	for child in grid.get_children():
+		if child is Button and child != button:
+			child.button_pressed = false
+	print("Selected class: %s" % class_id)
+
+func _select_race(race_id: String, button: Button) -> void:
+	creation_data.race = race_id
+	var grid = button.get_parent()
+	for child in grid.get_children():
+		if child is Button and child != button:
+			child.button_pressed = false
+	print("Selected race: %s" % race_id)
+
+func _select_tunic_color(color_id: String) -> void:
+	creation_data.tunic_color = color_id
+	print("Selected tunic color: %s" % color_id)
+
+func _select_skin_color(color_id: String) -> void:
+	creation_data.skin_color = color_id
+	print("Selected skin color: %s" % color_id)
+
+func _reset_creation_data() -> void:
+	creation_data = {
+		"name": "",
+		"class": "",
+		"race": "",
+		"tunic_color": "",
+		"skin_color": "",
+		"hair_color": "brown",
+		"hair_style": "short"
+	}
+
+func _on_create_character_pressed() -> void:
+	# Validar
+	if creation_data.name.is_empty():
+		print("❌ Name required")
+		return
+	if creation_data.class.is_empty():
+		print("❌ Class required")
+		return
+	if creation_data.race.is_empty():
+		print("❌ Race required")
+		return
+	if creation_data.tunic_color.is_empty():
+		print("❌ Tunic color required")
+		return
+	if creation_data.skin_color.is_empty():
+		print("❌ Skin color required")
+		return
+	
+	# Crear personaje
+	var new_character = {
+		"name": creation_data.name,
+		"class": creation_data.class,
+		"race": creation_data.race,
+		"level": 1,
+		"appearance": {
+			"tunic_color": creation_data.tunic_color,
+			"skin_color": creation_data.skin_color,
+			"hair_color": creation_data.hair_color,
+			"hair_style": creation_data.hair_style
+		}
+	}
+	
+	characters.append(new_character)
+	print("✅ Character created: %s" % new_character.name)
+	
+	show_screen(Screen.CHARACTERS)
+
+func _play_with_character(index: int) -> void:
+	if index < 0 or index >= characters.size():
+		return
+	
+	var character = characters[index]
+	print("🎮 Playing with character: %s" % character.name)
+	
+	_start_game(true, user_data, character)
+
+func _start_game(online: bool, user: Dictionary, character: Dictionary) -> void:
+	# Guardar datos en GameState
+	var game_state = get_node("/root/GameState")
+	if game_state:
+		game_state.is_online = online
+		game_state.online_user = user
+		
+		# Si hay personaje, configurar el jugador con sus datos
+		if not character.is_empty() and game_state.player:
+			game_state.player.character_name = character.name
+			game_state.player.character_class = character.get("class", "")
+			game_state.player.race = character.get("race", "")
+			game_state.player.level = character.get("level", 1)
+			if character.has("appearance"):
+				game_state.player.appearance = character.appearance
+	
+	# Cargar escena del juego
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+func _delete_character(index: int) -> void:
+	if index < 0 or index >= characters.size():
+		return
+	
+	var character = characters[index]
+	print("🗑️ Deleting character: %s" % character.name)
+	characters.remove_at(index)
+	_refresh_characters_list()
