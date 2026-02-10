@@ -98,31 +98,38 @@ func _create_player_sprite() -> void:
 	shadow.z_index = -1
 	add_child(shadow)
 	
-	# Cabeza/cara con color de piel (parte superior)
+	# Sombra lateral derecha de la túnica (efecto 3D)
+	var tunic_shadow = ColorRect.new()
+	tunic_shadow.name = "TunicShadow"
+	tunic_shadow.size = Vector2(4, sprite.size.y * 0.6)
+	tunic_shadow.position = Vector2(sprite.size.x - 4, sprite.size.y * 0.4)
+	tunic_shadow.color = tunic_color.darkened(0.4)
+	sprite.add_child(tunic_shadow)
+	
+	# Sombra inferior de la túnica
+	var bottom_shadow = ColorRect.new()
+	bottom_shadow.name = "BottomShadow"
+	bottom_shadow.size = Vector2(sprite.size.x, 4)
+	bottom_shadow.position = Vector2(0, sprite.size.y - 4)
+	bottom_shadow.color = tunic_color.darkened(0.5)
+	sprite.add_child(bottom_shadow)
+	
+	# Reflejo/highlight en la túnica (parte superior izquierda)
+	var tunic_highlight = ColorRect.new()
+	tunic_highlight.name = "TunicHighlight"
+	tunic_highlight.size = Vector2(6, sprite.size.y * 0.3)
+	tunic_highlight.position = Vector2(2, sprite.size.y * 0.4)
+	tunic_highlight.color = tunic_color.lightened(0.3)
+	tunic_highlight.modulate.a = 0.4
+	sprite.add_child(tunic_highlight)
+	
+	# Cabeza/cara con color de piel (AUMENTADA al 45%)
 	var head = ColorRect.new()
 	head.name = "Head"
-	head.size = Vector2(sprite.size.x * 0.8, sprite.size.y * 0.35)
-	head.position = Vector2(sprite.size.x * 0.1, sprite.size.y * 0.1)
+	head.size = Vector2(sprite.size.x * 0.85, sprite.size.y * 0.45)  # Más grande
+	head.position = Vector2(sprite.size.x * 0.075, sprite.size.y * 0.05)
 	head.color = skin_color
 	sprite.add_child(head)
-	
-	# Borde oscuro prominente (negro/dorado)
-	var outer_border = ColorRect.new()
-	outer_border.name = "OuterBorder"
-	outer_border.size = Vector2(sprite.size.x + 4, sprite.size.y + 4)
-	outer_border.position = Vector2(-2, -2)
-	outer_border.color = Color(0, 0, 0, 0.8)  # Negro casi opaco
-	outer_border.z_index = -1
-	sprite.add_child(outer_border)
-	
-	# Borde interno dorado
-	var inner_border = ColorRect.new()
-	inner_border.name = "InnerBorder"
-	inner_border.size = Vector2(sprite.size.x + 2, sprite.size.y + 2)
-	inner_border.position = Vector2(1, 1)
-	inner_border.color = Color("d4af37")  # Dorado
-	inner_border.modulate.a = 0.6
-	outer_border.add_child(inner_border)
 	
 	# Ojos que miran en la dirección
 	var eyes_container = Node2D.new()
