@@ -269,6 +269,9 @@ func try_move(dx: int, dy: int) -> bool:
 	# Actualizar dirección de los ojos
 	_update_eyes_direction()
 	
+	# Actualizar sombras y brillos según dirección
+	_update_lighting_direction()
+	
 	# Emitir partículas de movimiento
 	_emit_walk_particles()
 	
@@ -512,3 +515,39 @@ func _update_eyes_direction() -> void:
 		3:  # Oeste (izquierda)
 			left_eye.position = Vector2(2, 4)
 			right_eye.position = Vector2(8, 4)
+
+# Actualizar iluminación (sombras y brillos) según dirección
+func _update_lighting_direction() -> void:
+	var sprite = get_node_or_null("PlayerSprite")
+	if not sprite:
+		return
+	
+	var tunic_shadow = sprite.get_node_or_null("TunicShadow")
+	var bottom_shadow = sprite.get_node_or_null("BottomShadow")
+	var tunic_highlight = sprite.get_node_or_null("TunicHighlight")
+	
+	if not tunic_shadow or not tunic_highlight:
+		return
+	
+	# Ajustar sombras y brillos según dirección del movimiento
+	match heading:
+		0:  # Sur (abajo) - Luz desde arriba
+			tunic_shadow.size = Vector2(4, sprite.size.y * 0.6)
+			tunic_shadow.position = Vector2(sprite.size.x - 4, sprite.size.y * 0.4)
+			tunic_highlight.size = Vector2(6, sprite.size.y * 0.3)
+			tunic_highlight.position = Vector2(2, sprite.size.y * 0.4)
+		1:  # Norte (arriba) - Luz desde abajo
+			tunic_shadow.size = Vector2(4, sprite.size.y * 0.4)
+			tunic_shadow.position = Vector2(sprite.size.x - 4, 2)
+			tunic_highlight.size = Vector2(6, sprite.size.y * 0.3)
+			tunic_highlight.position = Vector2(2, sprite.size.y * 0.6)
+		2:  # Este (derecha) - Luz desde izquierda
+			tunic_shadow.size = Vector2(sprite.size.x * 0.3, sprite.size.y * 0.5)
+			tunic_shadow.position = Vector2(sprite.size.x * 0.65, sprite.size.y * 0.45)
+			tunic_highlight.size = Vector2(sprite.size.x * 0.25, sprite.size.y * 0.5)
+			tunic_highlight.position = Vector2(2, sprite.size.y * 0.45)
+		3:  # Oeste (izquierda) - Luz desde derecha
+			tunic_shadow.size = Vector2(sprite.size.x * 0.3, sprite.size.y * 0.5)
+			tunic_shadow.position = Vector2(2, sprite.size.y * 0.45)
+			tunic_highlight.size = Vector2(sprite.size.x * 0.25, sprite.size.y * 0.5)
+			tunic_highlight.position = Vector2(sprite.size.x * 0.7, sprite.size.y * 0.45)

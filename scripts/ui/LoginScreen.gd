@@ -106,7 +106,7 @@ func _create_ui() -> void:
 	# Descripción con estilo mejorado
 	var description = Label.new()
 	description.name = "Description"
-	description.text = "⚔️ Explore a fantastic world inspired by the Canary Islands ⚔️"
+	description.text = "Explore a fantastic world inspired by the Canary Islands"
 	description.add_theme_font_size_override("font_size", 20)
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	description.modulate = Color("d4af37")  # Dorado
@@ -157,7 +157,7 @@ func _create_home_panel(parent: VBoxContainer) -> void:
 	# Botón Jugar Local
 	var local_button = Button.new()
 	local_button.name = "PlayLocalButton"
-	local_button.text = "🎮 Play in Local Mode"
+	local_button.text = "Play in Local Mode"
 	local_button.custom_minimum_size = Vector2(400, 60)
 	local_button.add_theme_font_size_override("font_size", 20)
 	local_button.pressed.connect(_on_play_local_pressed)
@@ -171,7 +171,7 @@ func _create_home_panel(parent: VBoxContainer) -> void:
 	# Botón Jugar Online
 	var online_button = Button.new()
 	online_button.name = "PlayOnlineButton"
-	online_button.text = "🌐 Play in Multiplayer Mode"
+	online_button.text = "Play in Multiplayer Mode"
 	online_button.custom_minimum_size = Vector2(400, 60)
 	online_button.add_theme_font_size_override("font_size", 20)
 	online_button.pressed.connect(_on_play_online_pressed)
