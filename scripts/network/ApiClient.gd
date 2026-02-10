@@ -101,6 +101,14 @@ func get_profile() -> Dictionary:
 func verify_token() -> Dictionary:
 	return await request("/auth/verify-token", HTTPClient.METHOD_GET)
 
+func validate_token(token: String) -> Dictionary:
+	var headers = [
+		"Content-Type: application/json",
+		"Authorization: Bearer " + token
+	]
+	
+	return await request("/auth/validate-token", HTTPClient.METHOD_GET)
+
 func logout() -> void:
 	clear_token()
 

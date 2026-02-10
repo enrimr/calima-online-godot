@@ -40,10 +40,46 @@ func _ready() -> void:
 	# Crear UI
 	_create_ui()
 	
-	# Mostrar pantalla de inicio
-	show_screen(Screen.HOME)
+	# Verificar si hay sesión activa (volviendo del juego)
+	await _check_returning_from_game()
+	
+	# Si no hay sesión activa, mostrar pantalla de inicio
+	if user_data.is_empty():
+		show_screen(Screen.HOME)
 	
 	print("✅ LoginScreen inicializado")
+
+func _check_returning_from_game() -> void:
+	# Intentar restaurar sesión si existe
+	var session_manager = get_node_or_null("/root/SessionManager")
+	if not session_manager:
+		return
+	
+	# Si hay una sesión válida guardada
+	if session_manager.has_valid_session():
+		var session = session_manager.get_session_data()
+		var saved_token = session.get("token", "")
+		
+		# IMPORTANTE: Configurar el token en ApiClient para que las peticiones funcionen
+		var api_client = get_node_or_null("/root/ApiClient")
+		if api_client and not saved_token.is_empty():
+			api_client.set_token(saved_token)
+			print("🔑 Token restaurado en ApiClient")
+		
+		# Restaurar datos de usuario
+		user_data = {
+			"username": session.get("username", ""),
+			"id": session.get("user_id", ""),
+			"role": "user"
+		}
+		
+		print("🔄 Sesión detectada, cargando personajes para: %s" % user_data.username)
+		
+		# Cargar personajes
+		await _load_characters_from_server()
+		
+		# Mostrar selección de personajes directamente
+		show_screen(Screen.CHARACTERS)
 
 func _create_ui() -> void:
 	# Crear fondo con gradiente
@@ -561,6 +597,21 @@ func _on_login_pressed() -> void:
 			"role": response.data.get("role", "user")
 		}
 		
+		# Guardar sesión para auto-login futuro
+		var session_manager = get_node_or_null("/root/SessionManager")
+		if session_manager:
+			var api_client_node = get_node("/root/ApiClient")
+			var token = api_client_node.get_token()  # Obtener token del ApiClient
+			print("🔍 DEBUG: Token obtenido: %s" % ("EXISTE" if not token.is_empty() else "VACÍO"))
+			
+			if not token.is_empty():
+				var save_result = session_manager.save_session(user_data.id, token, user_data.username)
+				print("💾 Sesión guardada: %s" % ("ÉXITO" if save_result else "FALLO"))
+			else:
+				print("⚠️ Token vacío, no se puede guardar sesión")
+		else:
+			print("⚠️ SessionManager no encontrado")
+		
 		print("✅ Logged in as: %s" % user_data.username)
 		
 		# Cargar personajes del servidor
@@ -598,12 +649,32 @@ func _on_register_pressed() -> void:
 			"id": response.data.get("userId", ""),
 			"role": "user"
 		}
+		
+		# Guardar sesión para auto-login futuro
+		var session_manager = get_node_or_null("/root/SessionManager")
+		if session_manager:
+			var api_client_node = get_node("/root/ApiClient")
+			var token = api_client_node.get_token()  # Obtener token del ApiClient
+			print("🔍 DEBUG: Token obtenido en registro: %s" % ("EXISTE" if not token.is_empty() else "VACÍO"))
+			
+			if not token.is_empty():
+				var save_result = session_manager.save_session(user_data.id, token, user_data.username)
+				print("💾 Sesión guardada: %s" % ("ÉXITO" if save_result else "FALLO"))
+			else:
+				print("⚠️ Token vacío, no se puede guardar sesión")
+		
 		await _load_characters_from_server()
 		show_screen(Screen.CHARACTERS)
 	else:
 		print("❌ Register failed: %s" % response.get("message", "Unknown error"))
 
 func _on_logout_pressed() -> void:
+	# Limpiar sesión guardada
+	var session_manager = get_node_or_null("/root/SessionManager")
+	if session_manager:
+		session_manager.clear_session()
+		print("🗑️ Sesión eliminada")
+	
 	user_data.clear()
 	characters.clear()
 	show_screen(Screen.HOME)

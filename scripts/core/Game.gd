@@ -7,6 +7,7 @@ extends Node2D
 @onready var tile_map: TileMap
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
+@onready var game_menu: CanvasLayer
 
 func _ready() -> void:
 	print("🎮 Inicializando Calima Online...")
@@ -34,6 +35,9 @@ func _ready() -> void:
 	
 	# Crear sistema de chat
 	_setup_chat()
+	
+	# Crear menú del juego
+	_setup_game_menu()
 	
 	print("✅ Juego inicializado correctamente")
 
@@ -300,6 +304,66 @@ func _on_chat_message_sent(text: String) -> void:
 			print("   TODO: Configure SocketClient as autoload to enable multiplayer chat")
 		else:
 			print("⚠️ SocketClient script not found")
+
+func _setup_game_menu() -> void:
+	# Cargar script del menú
+	var menu_script = load("res://scripts/ui/GameMenu.gd")
+	game_menu = menu_script.new()
+	game_menu.name = "GameMenu"
+	game_menu.process_mode = Node.PROCESS_MODE_ALWAYS  # Funciona incluso cuando el juego está pausado
+	
+	# Conectar señal para salir de la partida
+	game_menu.quit_to_login_requested.connect(_on_quit_to_login_requested)
+	
+	add_child(game_menu)
+	print("📋 Game menu added")
+	
+	# Añadir botón de menú a la UI
+	_add_menu_button()
+
+func _add_menu_button() -> void:
+	# Crear botón de menú en la esquina superior derecha
+	var menu_button = Button.new()
+	menu_button.name = "MenuButton"
+	menu_button.text = "☰ MENÚ"
+	menu_button.position = Vector2(get_viewport().size.x - 120, 10)
+	menu_button.custom_minimum_size = Vector2(110, 40)
+	menu_button.add_theme_font_size_override("font_size", 16)
+	menu_button.pressed.connect(_on_menu_button_pressed)
+	ui_layer.add_child(menu_button)
+
+func _on_menu_button_pressed() -> void:
+	if game_menu:
+		game_menu.open_menu()
+
+func _on_quit_to_login_requested() -> void:
+	print("🚪 Saliendo de la partida y volviendo a selección de personajes...")
+	
+	# NO limpiar la sesión guardada - el usuario puede volver a entrar
+	# NO resetear el game_state completamente - solo limpiar el jugador y entidades
+	
+	# Eliminar el jugador del juego
+	if game_state and game_state.player:
+		game_state.player.queue_free()
+		game_state.player = null
+	
+	# Limpiar entidades del mundo
+	if game_state:
+		for enemy in game_state.enemies:
+			if enemy:
+				enemy.queue_free()
+		game_state.enemies.clear()
+		
+		for npc in game_state.npcs:
+			if npc:
+				npc.queue_free()
+		game_state.npcs.clear()
+		
+		game_state.online_players.clear()
+		game_state.synced_npcs.clear()
+	
+	# Volver a la pantalla de login (que detectará sesión y mostrará personajes)
+	get_tree().change_scene_to_file("res://scenes/LoginScreen.tscn")
 
 func _animate_water_tile(water_tile: ColorRect) -> void:
 	# Añadir overlay de ondas sobre el agua
