@@ -70,12 +70,18 @@ func _ready() -> void:
 	print("✅ Player inicializado en grid (%d, %d)" % [grid_x, grid_y])
 
 func _create_player_sprite() -> void:
+	# Obtener color de túnica del personaje (si existe)
+	var tunic_color = Color(0.2, 0.5, 1.0)  # Azul por defecto
+	if appearance.has("tunic_color"):
+		var tunic_color_data = CharacterCustomization.get_tunic_color(appearance.tunic_color)
+		tunic_color = Color(tunic_color_data.hex)
+	
 	# Crear un ColorRect como sprite temporal del jugador
 	var sprite = ColorRect.new()
 	sprite.name = "PlayerSprite"
 	sprite.size = Vector2(GameConfig.TILE_SIZE - 4, GameConfig.TILE_SIZE - 4)
 	sprite.position = Vector2(2, 2)  # Alineado con el tile (margen de 2px)
-	sprite.color = Color(0.2, 0.5, 1.0)  # Azul para el jugador
+	sprite.color = tunic_color  # Usar color de túnica del personaje
 	add_child(sprite)
 	
 	# Crear sombra debajo del jugador
@@ -87,12 +93,25 @@ func _create_player_sprite() -> void:
 	shadow.z_index = -1
 	add_child(shadow)
 	
+	# Crear "cabeza" con color de piel en la parte superior
+	var skin_color = Color(1.0, 0.87, 0.73)  # Color piel claro por defecto
+	if appearance.has("skin_color"):
+		var skin_color_data = CharacterCustomization.get_skin_color(appearance.skin_color)
+		skin_color = Color(skin_color_data.hex)
+	
+	var head = ColorRect.new()
+	head.name = "Head"
+	head.size = Vector2(sprite.size.x * 0.6, sprite.size.y * 0.3)
+	head.position = Vector2(sprite.size.x * 0.2, sprite.size.y * 0.1)
+	head.color = skin_color
+	sprite.add_child(head)
+	
 	# Añadir un borde para destacar
 	var border = ColorRect.new()
 	border.name = "PlayerBorder"
 	border.size = Vector2(GameConfig.TILE_SIZE - 6, GameConfig.TILE_SIZE - 6)
 	border.position = Vector2(1, 1)
-	border.color = Color(1.0, 1.0, 1.0, 0.8)  # Blanco semi-transparente
+	border.color = Color(1.0, 1.0, 1.0, 0.3)  # Blanco muy tenue como borde
 	sprite.add_child(border)
 	
 	# Añadir indicador de dirección (pequeño rectángulo) - se actualizará con heading
