@@ -82,6 +82,7 @@ func _create_ui() -> void:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_chat"):
 		toggle_chat()
+		get_viewport().set_input_as_handled()  # Consumir el evento
 
 func toggle_chat() -> void:
 	_set_chat_open(not is_open)
