@@ -81,52 +81,49 @@ func _create_player_sprite() -> void:
 		var skin_color_data = CharacterCustomization.get_skin_color(appearance.skin_color)
 		skin_color = Color(skin_color_data.hex)
 	
-	# Contenedor principal del sprite
-	var sprite_container = Node2D.new()
-	sprite_container.name = "SpriteContainer"
-	add_child(sprite_container)
+	# Sprite cuadrado simple (como antes pero con colores)
+	var sprite = ColorRect.new()
+	sprite.name = "PlayerSprite"
+	sprite.size = Vector2(GameConfig.TILE_SIZE - 4, GameConfig.TILE_SIZE - 4)
+	sprite.position = Vector2(2, 2)  # Alineado con el tile
+	sprite.color = tunic_color  # Color de túnica
+	add_child(sprite)
 	
-	# CUERPO/TÚNICA - Rectángulo vertical (túnica recta)
-	var body = ColorRect.new()
-	body.name = "Body"
-	body.size = Vector2(14, 20)  # Túnica rectangular
-	body.position = Vector2(2, 12)  # Debajo de la cabeza
-	body.color = tunic_color
-	sprite_container.add_child(body)
+	# Sombra debajo
+	var shadow = ColorRect.new()
+	shadow.name = "Shadow"
+	shadow.size = Vector2(GameConfig.TILE_SIZE - 8, 4)
+	shadow.position = Vector2(4, GameConfig.TILE_SIZE - 6)
+	shadow.color = Color(0, 0, 0, 0.3)
+	shadow.z_index = -1
+	add_child(shadow)
 	
-	# CABEZA - Círculo usando múltiples rectángulos (simulando redondez)
-	var head_container = Node2D.new()
-	head_container.name = "Head"
-	head_container.position = Vector2(9, 7)  # Centro de la cabeza
-	sprite_container.add_child(head_container)
+	# Cabeza/cara con color de piel (parte superior)
+	var head = ColorRect.new()
+	head.name = "Head"
+	head.size = Vector2(sprite.size.x * 0.8, sprite.size.y * 0.35)
+	head.position = Vector2(sprite.size.x * 0.1, sprite.size.y * 0.1)
+	head.color = skin_color
+	sprite.add_child(head)
 	
-	# Crear cabeza "redonda" con rectángulos superpuestos
-	var head_size = 12
-	var rects = [
-		{"w": 8, "h": 12, "x": -4, "y": -6},   # Centro vertical
-		{"w": 10, "h": 10, "x": -5, "y": -5},  # Centro
-		{"w": 12, "h": 8, "x": -6, "y": -4},   # Centro horizontal
-		{"w": 10, "h": 6, "x": -5, "y": -3},   # Medio
-		{"w": 8, "h": 4, "x": -4, "y": -2},    # Pequeño centro
-	]
+	# Borde blanco sutil
+	var border = ColorRect.new()
+	border.name = "Border"
+	border.size = Vector2(sprite.size.x, sprite.size.y)
+	border.color = Color(1, 1, 1, 0.2)
+	border.z_index = -1
+	sprite.add_child(border)
 	
-	for rect_data in rects:
-		var rect = ColorRect.new()
-		rect.size = Vector2(rect_data.w, rect_data.h)
-		rect.position = Vector2(rect_data.x, rect_data.y)
-		rect.color = skin_color
-		head_container.add_child(rect)
-	
-	# OJOS que cambian según dirección
+	# Ojos que miran en la dirección
 	var eyes_container = Node2D.new()
 	eyes_container.name = "Eyes"
-	head_container.add_child(eyes_container)
+	head.add_child(eyes_container)
 	
 	# Ojo izquierdo
 	var left_eye = ColorRect.new()
 	left_eye.name = "LeftEye"
 	left_eye.size = Vector2(2, 2)
-	left_eye.position = Vector2(-4, -2)
+	left_eye.position = Vector2(4, 4)
 	left_eye.color = Color.BLACK
 	eyes_container.add_child(left_eye)
 	
@@ -134,23 +131,14 @@ func _create_player_sprite() -> void:
 	var right_eye = ColorRect.new()
 	right_eye.name = "RightEye"
 	right_eye.size = Vector2(2, 2)
-	right_eye.position = Vector2(2, -2)
+	right_eye.position = Vector2(10, 4)
 	right_eye.color = Color.BLACK
 	eyes_container.add_child(right_eye)
 	
-	# Actualizar posición de ojos según dirección inicial
+	# Actualizar ojos según dirección
 	_update_eyes_direction()
 	
-	# Sombra debajo del jugador
-	var shadow = ColorRect.new()
-	shadow.name = "Shadow"
-	shadow.size = Vector2(16, 4)
-	shadow.position = Vector2(1, 28)
-	shadow.color = Color(0, 0, 0, 0.4)
-	shadow.z_index = -1
-	sprite_container.add_child(shadow)
-	
-	# Crear sistema de partículas para efectos de movimiento
+	# Sistema de partículas (estela al caminar)
 	var particles = CPUParticles2D.new()
 	particles.name = "WalkParticles"
 	particles.emitting = false
@@ -168,7 +156,7 @@ func _create_player_sprite() -> void:
 	particles.color = Color(0.8, 0.7, 0.5, 0.6)
 	add_child(particles)
 	
-	print("🎨 Character created: tunic=%s, skin=%s" % [appearance.get("tunic_color", "blue"), appearance.get("skin_color", "light")])
+	print("🎨 Character: tunic=%s, skin=%s" % [appearance.get("tunic_color", "blue"), appearance.get("skin_color", "light")])
 
 func _update_direction_indicator() -> void:
 	var sprite = get_node_or_null("PlayerSprite")
@@ -475,11 +463,11 @@ func _get_current_tile_type() -> int:
 
 # Actualizar dirección de los ojos según heading
 func _update_eyes_direction() -> void:
-	var sprite_container = get_node_or_null("SpriteContainer")
-	if not sprite_container:
+	var sprite = get_node_or_null("PlayerSprite")
+	if not sprite:
 		return
 	
-	var head = sprite_container.get_node_or_null("Head")
+	var head = sprite.get_node_or_null("Head")
 	if not head:
 		return
 	
@@ -493,25 +481,17 @@ func _update_eyes_direction() -> void:
 	if not left_eye or not right_eye:
 		return
 	
-	# Mover ojos según dirección
+	# Mover ojos según dirección (ajustado para diseño cuadrado)
 	match heading:
 		0:  # Sur (abajo)
-			left_eye.position = Vector2(-4, 0)
-			right_eye.position = Vector2(2, 0)
-			left_eye.size = Vector2(2, 2)
-			right_eye.size = Vector2(2, 2)
+			left_eye.position = Vector2(4, 6)
+			right_eye.position = Vector2(10, 6)
 		1:  # Norte (arriba)
-			left_eye.position = Vector2(-4, -4)
-			right_eye.position = Vector2(2, -4)
-			left_eye.size = Vector2(2, 2)
-			right_eye.size = Vector2(2, 2)
+			left_eye.position = Vector2(4, 2)
+			right_eye.position = Vector2(10, 2)
 		2:  # Este (derecha)
-			left_eye.position = Vector2(0, -2)
-			right_eye.position = Vector2(4, -2)
-			left_eye.size = Vector2(2, 2)
-			right_eye.size = Vector2(2, 2)
+			left_eye.position = Vector2(6, 4)
+			right_eye.position = Vector2(12, 4)
 		3:  # Oeste (izquierda)
-			left_eye.position = Vector2(-6, -2)
-			right_eye.position = Vector2(-2, -2)
-			left_eye.size = Vector2(2, 2)
-			right_eye.size = Vector2(2, 2)
+			left_eye.position = Vector2(2, 4)
+			right_eye.position = Vector2(8, 4)
