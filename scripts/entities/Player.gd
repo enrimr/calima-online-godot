@@ -508,9 +508,11 @@ func _update_eyes_direction() -> void:
 			right_eye.visible = true
 			left_eye.position = Vector2(4, 6)
 			right_eye.position = Vector2(10, 6)
-		1:  # Norte (arriba) - Espalda, no se ven ojos
-			left_eye.visible = false
-			right_eye.visible = false
+		1:  # Norte (arriba) - Ojos arriba (parte trasera de la cabeza)
+			left_eye.visible = true
+			right_eye.visible = true
+			left_eye.position = Vector2(4, 0)  # Lo más arriba posible
+			right_eye.position = Vector2(10, 0)  # Lo más arriba posible
 		2:  # Este (derecha) - Ojos MÁS a la derecha
 			left_eye.visible = true
 			right_eye.visible = true
@@ -548,16 +550,16 @@ func _update_lighting_direction() -> void:
 			head.visible = true
 			head.size = Vector2(sprite.size.x * 0.85, sprite.size.y * 0.45)  # Tamaño normal
 			head.position = Vector2(sprite.size.x * 0.075, sprite.size.y * 0.05)
-		1:  # Norte (arriba) - Espalda (más oscuro, cabeza pequeña arriba)
+		1:  # Norte (arriba) - Espalda (más oscuro, cabeza arriba)
 			# Más sombra en la espalda
 			tunic_shadow.size = Vector2(sprite.size.x, sprite.size.y * 0.7)
 			tunic_shadow.position = Vector2(0, sprite.size.y * 0.3)
 			# Sin brillo (espalda oscura)
 			tunic_highlight.size = Vector2(0, 0)
-			# Mostrar un poco de cabeza arriba (vista desde atrás)
+			# Mostrar cabeza arriba (mismo ancho que otras direcciones)
 			head.visible = true
-			head.size = Vector2(sprite.size.x * 0.7, sprite.size.y * 0.25)  # Más pequeña
-			head.position = Vector2(sprite.size.x * 0.15, sprite.size.y * 0.05)  # Arriba
+			head.size = Vector2(sprite.size.x * 0.85, sprite.size.y * 0.3)  # Mismo ancho, altura 30%
+			head.position = Vector2(sprite.size.x * 0.075, 0)  # Pegada arriba
 		2:  # Este (derecha) - Luz desde izquierda
 			# Sombra a la derecha
 			tunic_shadow.size = Vector2(sprite.size.x * 0.4, sprite.size.y * 0.5)
