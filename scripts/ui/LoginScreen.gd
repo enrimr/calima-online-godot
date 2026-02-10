@@ -34,6 +34,9 @@ func _ready() -> void:
 	anchor_right = 1.0
 	anchor_bottom = 1.0
 	
+	# Aplicar tema personalizado
+	theme = GameTheme.create_main_theme()
+	
 	# Crear UI
 	_create_ui()
 	
@@ -43,13 +46,29 @@ func _ready() -> void:
 	print("✅ LoginScreen inicializado")
 
 func _create_ui() -> void:
-	# Crear fondo
+	# Crear fondo con gradiente
 	var bg = ColorRect.new()
 	bg.name = "Background"
-	bg.color = Color(0.1, 0.1, 0.15)
 	bg.anchor_right = 1.0
 	bg.anchor_bottom = 1.0
+	
+	# Gradiente tipo fantasía/RPG
+	var gradient = Gradient.new()
+	gradient.add_point(0.0, Color("0f0e17"))  # Negro azulado oscuro arriba
+	gradient.add_point(0.5, Color("1a1a2e"))  # Azul oscuro medio
+	gradient.add_point(1.0, Color("16213e"))  # Azul medio abajo
+	
+	var gradient_texture = GradientTexture2D.new()
+	gradient_texture.gradient = gradient
+	gradient_texture.fill_from = Vector2(0.5, 0)
+	gradient_texture.fill_to = Vector2(0.5, 1)
+	
+	bg.texture = gradient_texture
+	bg.texture_mode = ColorRect.TEXTURE_MODE_STRETCH
 	add_child(bg)
+	
+	# Añadir efecto de estrellas/partículas en el fondo
+	_add_background_particles(bg)
 	
 	# Crear contenedor principal
 	var main_container = MarginContainer.new()
@@ -67,21 +86,29 @@ func _create_ui() -> void:
 	vbox.name = "VBox"
 	main_container.add_child(vbox)
 	
-	# Logo/Título
+	# Logo/Título con efecto de sombra
 	var title = Label.new()
 	title.name = "Title"
 	title.text = "CALIMA ONLINE"
-	title.add_theme_font_size_override("font_size", 48)
+	title.add_theme_font_size_override("font_size", 64)
+	title.add_theme_color_override("font_outline_color", Color("d4af37"))  # Dorado
+	title.add_theme_constant_override("outline_size", 3)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	title.add_theme_constant_override("shadow_offset_x", 4)
+	title.add_theme_constant_override("shadow_offset_y", 4)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 	
-	# Descripción
+	# Animar título
+	_animate_title(title)
+	
+	# Descripción con estilo mejorado
 	var description = Label.new()
 	description.name = "Description"
-	description.text = "Explore a fantastic world inspired by the Canary Islands"
-	description.add_theme_font_size_override("font_size", 18)
+	description.text = "⚔️ Explore a fantastic world inspired by the Canary Islands ⚔️"
+	description.add_theme_font_size_override("font_size", 20)
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	description.modulate = Color(0.8, 0.8, 0.8)
+	description.modulate = Color("d4af37")  # Dorado
 	vbox.add_child(description)
 	
 	# Spacer
@@ -725,3 +752,39 @@ func _delete_character(index: int) -> void:
 	print("🗑️ Deleting character: %s" % character.name)
 	characters.remove_at(index)
 	_refresh_characters_list()
+
+func _add_background_particles(parent: Node) -> void:
+	# Crear sistema de partículas para efecto de estrellas
+	var particles = CPUParticles2D.new()
+	particles.name = "BackgroundParticles"
+	particles.amount = 100
+	particles.lifetime = 8.0
+	particles.preprocess = 2.0
+	particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_BOX
+	particles.emission_box_extents = Vector3(640, 416, 0)
+	particles.position = Vector2(640, 416)
+	
+	# Configuración de partículas (estrellas brillantes)
+	particles.direction = Vector2(0, 1)
+	particles.spread = 0
+	particles.gravity = Vector2(0, 10)
+	particles.initial_velocity_min = 5
+	particles.initial_velocity_max = 15
+	particles.scale_amount_min = 1
+	particles.scale_amount_max = 3
+	particles.color = Color(1, 1, 1, 0.6)
+	
+	parent.add_child(particles)
+
+func _animate_title(title: Label) -> void:
+	# Animación pulsante del título
+	var tween = create_tween()
+	tween.set_loops()
+	tween.tween_property(title, "scale", Vector2(1.05, 1.05), 2.0)
+	tween.tween_property(title, "scale", Vector2(1.0, 1.0), 2.0)
+	
+	# Animación de color dorado brillante
+	var color_tween = create_tween()
+	color_tween.set_loops()
+	color_tween.tween_property(title, "modulate", Color(1.2, 1.1, 0.8), 1.5)
+	color_tween.tween_property(title, "modulate", Color(1.0, 1.0, 1.0), 1.5)
