@@ -275,11 +275,19 @@ func _setup_chat() -> void:
 	print("💬 Chat system added")
 
 func _on_chat_message_sent(text: String) -> void:
-	print("📤 Sending chat message: %s" % text)
-	# TODO: Enviar al servidor via SocketClient si está en modo online
-	# var socket_client = get_node_or_null("/root/SocketClient")
-	# if socket_client and game_state.is_online:
-	#     socket_client.send_chat_message(text)
+	print("📤 Chat message: %s" % text)
+	
+	# Mostrar burbuja sobre el jugador
+	if game_state and game_state.player:
+		game_state.player.show_chat_bubble(text, 3.0)
+	
+	# Si está en modo online, enviar al servidor via WebSocket
+	if game_state and game_state.is_online:
+		# TODO: Implementar SocketClient como autoload y enviar mensaje
+		# var socket_client = get_node_or_null("/root/SocketClient")
+		# if socket_client and socket_client.is_connected:
+		#     socket_client.send_chat_message(text)
+		print("🌐 Would send to server in online mode: %s" % text)
 
 func _animate_water_tile(water_tile: ColorRect) -> void:
 	# Añadir overlay de ondas sobre el agua

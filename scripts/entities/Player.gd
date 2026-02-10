@@ -470,6 +470,56 @@ func heading_to_vector() -> Vector2:
 func get_criminal_status() -> Dictionary:
 	return GameConfig.get_criminal_status(criminal_points)
 
+# Mostrar mensaje sobre el jugador (burbuja de texto)
+func show_chat_bubble(text: String, duration: float = 3.0) -> void:
+	# Eliminar burbuja anterior si existe
+	var old_bubble = get_node_or_null("ChatBubble")
+	if old_bubble:
+		old_bubble.queue_free()
+	
+	# Crear nueva burbuja
+	var bubble = PanelContainer.new()
+	bubble.name = "ChatBubble"
+	bubble.position = Vector2(-50, -40)  # Sobre la cabeza
+	bubble.z_index = 20  # Encima de todo
+	add_child(bubble)
+	
+	# Estilo de la burbuja
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(1, 1, 1, 0.95)
+	style.border_width_left = 2
+	style.border_width_top = 2
+	style.border_width_right = 2
+	style.border_width_bottom = 2
+	style.border_color = Color.BLACK
+	style.corner_radius_top_left = 8
+	style.corner_radius_top_right = 8
+	style.corner_radius_bottom_left = 8
+	style.corner_radius_bottom_right = 8
+	bubble.add_theme_stylebox_override("panel", style)
+	
+	# Texto del mensaje
+	var label = Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", Color.BLACK)
+	label.add_theme_font_size_override("font_size", 12)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(100, 0)
+	bubble.add_child(label)
+	
+	# Animar aparición
+	bubble.modulate.a = 0
+	var tween = create_tween()
+	tween.tween_property(bubble, "modulate:a", 1.0, 0.2)
+	
+	# Eliminar después de duración
+	await get_tree().create_timer(duration).timeout
+	if bubble and is_instance_valid(bubble):
+		var fade_tween = create_tween()
+		fade_tween.tween_property(bubble, "modulate:a", 0.0, 0.3)
+		await fade_tween.finished
+		bubble.queue_free()
+
 # Obtener el tipo de tile actual
 func _get_current_tile_type() -> int:
 	var game_state = get_node("/root/GameState")
