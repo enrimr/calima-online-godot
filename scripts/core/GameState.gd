@@ -155,9 +155,16 @@ func get_online_player_at(x: int, y: int) -> Dictionary:
 	return {}
 
 func _ready() -> void:
-	# Inicializar el jugador
+	# NO crear el jugador aquí - se creará cuando se entre al juego
+	print("✅ GameState inicializado (player se creará al entrar al juego)")
+
+func create_player() -> void:
+	# Crear jugador solo cuando se vaya a jugar
+	if player:
+		player.queue_free()
+	
 	player = Player.new()
-	player.name = "Player"  # Asignar nombre antes de añadir al árbol
+	player.name = "Player"
 	add_child(player)
 	
 	player.position = Vector2(
@@ -165,4 +172,4 @@ func _ready() -> void:
 		GameConfig.PlayerConfig.STARTING_Y * GameConfig.TILE_SIZE
 	)
 	
-	print("✅ GameState inicializado")
+	print("✅ Player creado")

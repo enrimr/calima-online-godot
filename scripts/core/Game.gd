@@ -11,12 +11,14 @@ extends Node2D
 func _ready() -> void:
 	print("🎮 Inicializando Calima Online...")
 	
-	# Obtener o crear GameState
+	# Obtener GameState
 	game_state = get_node_or_null("/root/GameState")
 	if not game_state:
-		print("⚠️ GameState no encontrado como autoload, creando localmente")
-		game_state = GameState.new()
-		add_child(game_state)
+		print("⚠️ GameState no encontrado como autoload")
+		return
+	
+	# Crear el jugador ahora que estamos en el juego
+	game_state.create_player()
 	
 	# Crear nodos necesarios
 	_setup_nodes()
