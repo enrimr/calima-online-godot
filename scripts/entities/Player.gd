@@ -70,58 +70,85 @@ func _ready() -> void:
 	print("✅ Player inicializado en grid (%d, %d)" % [grid_x, grid_y])
 
 func _create_player_sprite() -> void:
-	# Obtener color de túnica del personaje (si existe)
+	# Obtener colores del personaje
 	var tunic_color = Color(0.2, 0.5, 1.0)  # Azul por defecto
 	if appearance.has("tunic_color"):
 		var tunic_color_data = CharacterCustomization.get_tunic_color(appearance.tunic_color)
 		tunic_color = Color(tunic_color_data.hex)
 	
-	# Crear un ColorRect como sprite temporal del jugador
-	var sprite = ColorRect.new()
-	sprite.name = "PlayerSprite"
-	sprite.size = Vector2(GameConfig.TILE_SIZE - 4, GameConfig.TILE_SIZE - 4)
-	sprite.position = Vector2(2, 2)  # Alineado con el tile (margen de 2px)
-	sprite.color = tunic_color  # Usar color de túnica del personaje
-	add_child(sprite)
-	
-	# Crear sombra debajo del jugador
-	var shadow = ColorRect.new()
-	shadow.name = "Shadow"
-	shadow.size = Vector2(GameConfig.TILE_SIZE - 8, 4)
-	shadow.position = Vector2(4, GameConfig.TILE_SIZE - 6)
-	shadow.color = Color(0, 0, 0, 0.3)  # Negro semi-transparente
-	shadow.z_index = -1
-	add_child(shadow)
-	
-	# Crear "cabeza" con color de piel en la parte superior
-	var skin_color = Color(1.0, 0.87, 0.73)  # Color piel claro por defecto
+	var skin_color = Color(1.0, 0.87, 0.73)  # Piel clara por defecto
 	if appearance.has("skin_color"):
 		var skin_color_data = CharacterCustomization.get_skin_color(appearance.skin_color)
 		skin_color = Color(skin_color_data.hex)
 	
-	var head = ColorRect.new()
-	head.name = "Head"
-	head.size = Vector2(sprite.size.x * 0.6, sprite.size.y * 0.3)
-	head.position = Vector2(sprite.size.x * 0.2, sprite.size.y * 0.1)
-	head.color = skin_color
-	sprite.add_child(head)
+	# Contenedor principal del sprite
+	var sprite_container = Node2D.new()
+	sprite_container.name = "SpriteContainer"
+	add_child(sprite_container)
 	
-	# Añadir un borde para destacar
-	var border = ColorRect.new()
-	border.name = "PlayerBorder"
-	border.size = Vector2(GameConfig.TILE_SIZE - 6, GameConfig.TILE_SIZE - 6)
-	border.position = Vector2(1, 1)
-	border.color = Color(1.0, 1.0, 1.0, 0.3)  # Blanco muy tenue como borde
-	sprite.add_child(border)
+	# CUERPO/TÚNICA - Rectángulo vertical (túnica recta)
+	var body = ColorRect.new()
+	body.name = "Body"
+	body.size = Vector2(14, 20)  # Túnica rectangular
+	body.position = Vector2(2, 12)  # Debajo de la cabeza
+	body.color = tunic_color
+	sprite_container.add_child(body)
 	
-	# Añadir indicador de dirección (pequeño rectángulo) - se actualizará con heading
-	var direction_indicator = ColorRect.new()
-	direction_indicator.name = "DirectionIndicator"
-	direction_indicator.size = Vector2(4, 8)
-	direction_indicator.color = Color(1.0, 1.0, 0.0)  # Amarillo
-	sprite.add_child(direction_indicator)
+	# CABEZA - Círculo usando múltiples rectángulos (simulando redondez)
+	var head_container = Node2D.new()
+	head_container.name = "Head"
+	head_container.position = Vector2(9, 7)  # Centro de la cabeza
+	sprite_container.add_child(head_container)
 	
-	_update_direction_indicator()
+	# Crear cabeza "redonda" con rectángulos superpuestos
+	var head_size = 12
+	var rects = [
+		{"w": 8, "h": 12, "x": -4, "y": -6},   # Centro vertical
+		{"w": 10, "h": 10, "x": -5, "y": -5},  # Centro
+		{"w": 12, "h": 8, "x": -6, "y": -4},   # Centro horizontal
+		{"w": 10, "h": 6, "x": -5, "y": -3},   # Medio
+		{"w": 8, "h": 4, "x": -4, "y": -2},    # Pequeño centro
+	]
+	
+	for rect_data in rects:
+		var rect = ColorRect.new()
+		rect.size = Vector2(rect_data.w, rect_data.h)
+		rect.position = Vector2(rect_data.x, rect_data.y)
+		rect.color = skin_color
+		head_container.add_child(rect)
+	
+	# OJOS que cambian según dirección
+	var eyes_container = Node2D.new()
+	eyes_container.name = "Eyes"
+	head_container.add_child(eyes_container)
+	
+	# Ojo izquierdo
+	var left_eye = ColorRect.new()
+	left_eye.name = "LeftEye"
+	left_eye.size = Vector2(2, 2)
+	left_eye.position = Vector2(-4, -2)
+	left_eye.color = Color.BLACK
+	eyes_container.add_child(left_eye)
+	
+	# Ojo derecho
+	var right_eye = ColorRect.new()
+	right_eye.name = "RightEye"
+	right_eye.size = Vector2(2, 2)
+	right_eye.position = Vector2(2, -2)
+	right_eye.color = Color.BLACK
+	eyes_container.add_child(right_eye)
+	
+	# Actualizar posición de ojos según dirección inicial
+	_update_eyes_direction()
+	
+	# Sombra debajo del jugador
+	var shadow = ColorRect.new()
+	shadow.name = "Shadow"
+	shadow.size = Vector2(16, 4)
+	shadow.position = Vector2(1, 28)
+	shadow.color = Color(0, 0, 0, 0.4)
+	shadow.z_index = -1
+	sprite_container.add_child(shadow)
 	
 	# Crear sistema de partículas para efectos de movimiento
 	var particles = CPUParticles2D.new()
@@ -140,6 +167,8 @@ func _create_player_sprite() -> void:
 	particles.scale_amount_max = 4
 	particles.color = Color(0.8, 0.7, 0.5, 0.6)
 	add_child(particles)
+	
+	print("🎨 Character created: tunic=%s, skin=%s" % [appearance.get("tunic_color", "blue"), appearance.get("skin_color", "light")])
 
 func _update_direction_indicator() -> void:
 	var sprite = get_node_or_null("PlayerSprite")
@@ -232,8 +261,8 @@ func try_move(dx: int, dy: int) -> bool:
 	grid_x = new_x
 	grid_y = new_y
 	
-	# Actualizar indicador de dirección
-	_update_direction_indicator()
+	# Actualizar dirección de los ojos
+	_update_eyes_direction()
 	
 	# Emitir partículas de movimiento
 	_emit_walk_particles()
@@ -443,3 +472,46 @@ func _get_current_tile_type() -> int:
 		return -1
 	
 	return game_state.map[grid_y][grid_x]
+
+# Actualizar dirección de los ojos según heading
+func _update_eyes_direction() -> void:
+	var sprite_container = get_node_or_null("SpriteContainer")
+	if not sprite_container:
+		return
+	
+	var head = sprite_container.get_node_or_null("Head")
+	if not head:
+		return
+	
+	var eyes = head.get_node_or_null("Eyes")
+	if not eyes:
+		return
+	
+	var left_eye = eyes.get_node_or_null("LeftEye")
+	var right_eye = eyes.get_node_or_null("RightEye")
+	
+	if not left_eye or not right_eye:
+		return
+	
+	# Mover ojos según dirección
+	match heading:
+		0:  # Sur (abajo)
+			left_eye.position = Vector2(-4, 0)
+			right_eye.position = Vector2(2, 0)
+			left_eye.size = Vector2(2, 2)
+			right_eye.size = Vector2(2, 2)
+		1:  # Norte (arriba)
+			left_eye.position = Vector2(-4, -4)
+			right_eye.position = Vector2(2, -4)
+			left_eye.size = Vector2(2, 2)
+			right_eye.size = Vector2(2, 2)
+		2:  # Este (derecha)
+			left_eye.position = Vector2(0, -2)
+			right_eye.position = Vector2(4, -2)
+			left_eye.size = Vector2(2, 2)
+			right_eye.size = Vector2(2, 2)
+		3:  # Oeste (izquierda)
+			left_eye.position = Vector2(-6, -2)
+			right_eye.position = Vector2(-2, -2)
+			left_eye.size = Vector2(2, 2)
+			right_eye.size = Vector2(2, 2)
