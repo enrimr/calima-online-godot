@@ -106,13 +106,23 @@ func _create_player_sprite() -> void:
 	head.color = skin_color
 	sprite.add_child(head)
 	
-	# Borde blanco sutil
-	var border = ColorRect.new()
-	border.name = "Border"
-	border.size = Vector2(sprite.size.x, sprite.size.y)
-	border.color = Color(1, 1, 1, 0.2)
-	border.z_index = -1
-	sprite.add_child(border)
+	# Borde oscuro prominente (negro/dorado)
+	var outer_border = ColorRect.new()
+	outer_border.name = "OuterBorder"
+	outer_border.size = Vector2(sprite.size.x + 4, sprite.size.y + 4)
+	outer_border.position = Vector2(-2, -2)
+	outer_border.color = Color(0, 0, 0, 0.8)  # Negro casi opaco
+	outer_border.z_index = -1
+	sprite.add_child(outer_border)
+	
+	# Borde interno dorado
+	var inner_border = ColorRect.new()
+	inner_border.name = "InnerBorder"
+	inner_border.size = Vector2(sprite.size.x + 2, sprite.size.y + 2)
+	inner_border.position = Vector2(1, 1)
+	inner_border.color = Color("d4af37")  # Dorado
+	inner_border.modulate.a = 0.6
+	outer_border.add_child(inner_border)
 	
 	# Ojos que miran en la dirección
 	var eyes_container = Node2D.new()
