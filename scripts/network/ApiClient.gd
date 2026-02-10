@@ -36,7 +36,8 @@ func request(endpoint: String, method: HTTPClient.Method, body: Dictionary = {})
 		http_request = HTTPRequest.new()
 		add_child(http_request)
 	
-	print("📤 API Request: %s %s" % [HTTPClient.METHOD_NAMES[method], endpoint])
+	var method_name = _get_method_name(method)
+	print("📤 API Request: %s %s" % [method_name, endpoint])
 	
 	# Make request
 	var body_string = ""
@@ -159,3 +160,15 @@ func set_base_url(url: String) -> void:
 
 func get_base_url() -> String:
 	return base_url
+
+# Helper para obtener nombre del método HTTP
+func _get_method_name(method: HTTPClient.Method) -> String:
+	match method:
+		HTTPClient.METHOD_GET: return "GET"
+		HTTPClient.METHOD_POST: return "POST"
+		HTTPClient.METHOD_PUT: return "PUT"
+		HTTPClient.METHOD_DELETE: return "DELETE"
+		HTTPClient.METHOD_HEAD: return "HEAD"
+		HTTPClient.METHOD_OPTIONS: return "OPTIONS"
+		HTTPClient.METHOD_PATCH: return "PATCH"
+		_: return "UNKNOWN"
