@@ -501,20 +501,26 @@ func _update_eyes_direction() -> void:
 	if not left_eye or not right_eye:
 		return
 	
-	# Mover ojos según dirección (ajustado para diseño cuadrado)
+	# Mover ojos según dirección (CORREGIDO - siempre vuelven a visible)
 	match heading:
-		0:  # Sur (abajo)
+		0:  # Sur (abajo) - Mirando al frente
+			left_eye.visible = true
+			right_eye.visible = true
 			left_eye.position = Vector2(4, 6)
 			right_eye.position = Vector2(10, 6)
-		1:  # Norte (arriba)
-			left_eye.position = Vector2(4, 2)
-			right_eye.position = Vector2(10, 2)
-		2:  # Este (derecha)
-			left_eye.position = Vector2(6, 4)
-			right_eye.position = Vector2(12, 4)
-		3:  # Oeste (izquierda)
-			left_eye.position = Vector2(2, 4)
-			right_eye.position = Vector2(8, 4)
+		1:  # Norte (arriba) - Espalda, no se ven ojos
+			left_eye.visible = false
+			right_eye.visible = false
+		2:  # Este (derecha) - Ojos MÁS a la derecha
+			left_eye.visible = true
+			right_eye.visible = true
+			left_eye.position = Vector2(8, 4)
+			right_eye.position = Vector2(14, 4)
+		3:  # Oeste (izquierda) - Ojos a la izquierda
+			left_eye.visible = true
+			right_eye.visible = true
+			left_eye.position = Vector2(0, 4)
+			right_eye.position = Vector2(6, 4)
 
 # Actualizar iluminación (sombras y brillos) según dirección
 func _update_lighting_direction() -> void:
@@ -523,31 +529,54 @@ func _update_lighting_direction() -> void:
 		return
 	
 	var tunic_shadow = sprite.get_node_or_null("TunicShadow")
-	var bottom_shadow = sprite.get_node_or_null("BottomShadow")
 	var tunic_highlight = sprite.get_node_or_null("TunicHighlight")
+	var head = sprite.get_node_or_null("Head")
 	
-	if not tunic_shadow or not tunic_highlight:
+	if not tunic_shadow or not tunic_highlight or not head:
 		return
 	
-	# Ajustar sombras y brillos según dirección del movimiento
+	# Ajustar sombras y brillos según dirección (CORREGIDO)
 	match heading:
-		0:  # Sur (abajo) - Luz desde arriba
+		0:  # Sur (abajo) - Frente
+			# Sombra a la derecha
 			tunic_shadow.size = Vector2(4, sprite.size.y * 0.6)
 			tunic_shadow.position = Vector2(sprite.size.x - 4, sprite.size.y * 0.4)
+			# Brillo a la izquierda
 			tunic_highlight.size = Vector2(6, sprite.size.y * 0.3)
-			tunic_highlight.position = Vector2(2, sprite.size.y * 0.4)
-		1:  # Norte (arriba) - Luz desde abajo
-			tunic_shadow.size = Vector2(4, sprite.size.y * 0.4)
-			tunic_shadow.position = Vector2(sprite.size.x - 4, 2)
-			tunic_highlight.size = Vector2(6, sprite.size.y * 0.3)
-			tunic_highlight.position = Vector2(2, sprite.size.y * 0.6)
+			tunic_highlight.position = Vector2(0, sprite.size.y * 0.4)
+			# Cara visible normal
+			head.visible = true
+			head.size = Vector2(sprite.size.x * 0.85, sprite.size.y * 0.45)  # Tamaño normal
+			head.position = Vector2(sprite.size.x * 0.075, sprite.size.y * 0.05)
+		1:  # Norte (arriba) - Espalda (más oscuro, cabeza pequeña arriba)
+			# Más sombra en la espalda
+			tunic_shadow.size = Vector2(sprite.size.x, sprite.size.y * 0.7)
+			tunic_shadow.position = Vector2(0, sprite.size.y * 0.3)
+			# Sin brillo (espalda oscura)
+			tunic_highlight.size = Vector2(0, 0)
+			# Mostrar un poco de cabeza arriba (vista desde atrás)
+			head.visible = true
+			head.size = Vector2(sprite.size.x * 0.7, sprite.size.y * 0.25)  # Más pequeña
+			head.position = Vector2(sprite.size.x * 0.15, sprite.size.y * 0.05)  # Arriba
 		2:  # Este (derecha) - Luz desde izquierda
-			tunic_shadow.size = Vector2(sprite.size.x * 0.3, sprite.size.y * 0.5)
-			tunic_shadow.position = Vector2(sprite.size.x * 0.65, sprite.size.y * 0.45)
-			tunic_highlight.size = Vector2(sprite.size.x * 0.25, sprite.size.y * 0.5)
-			tunic_highlight.position = Vector2(2, sprite.size.y * 0.45)
+			# Sombra a la derecha
+			tunic_shadow.size = Vector2(sprite.size.x * 0.4, sprite.size.y * 0.5)
+			tunic_shadow.position = Vector2(sprite.size.x * 0.6, sprite.size.y * 0.45)
+			# Brillo a la izquierda
+			tunic_highlight.size = Vector2(sprite.size.x * 0.3, sprite.size.y * 0.5)
+			tunic_highlight.position = Vector2(0, sprite.size.y * 0.45)
+			# Cara visible normal
+			head.visible = true
+			head.size = Vector2(sprite.size.x * 0.85, sprite.size.y * 0.45)
+			head.position = Vector2(sprite.size.x * 0.075, sprite.size.y * 0.05)
 		3:  # Oeste (izquierda) - Luz desde derecha
-			tunic_shadow.size = Vector2(sprite.size.x * 0.3, sprite.size.y * 0.5)
-			tunic_shadow.position = Vector2(2, sprite.size.y * 0.45)
-			tunic_highlight.size = Vector2(sprite.size.x * 0.25, sprite.size.y * 0.5)
+			# Sombra a la izquierda
+			tunic_shadow.size = Vector2(sprite.size.x * 0.4, sprite.size.y * 0.5)
+			tunic_shadow.position = Vector2(0, sprite.size.y * 0.45)
+			# Brillo a la derecha
+			tunic_highlight.size = Vector2(sprite.size.x * 0.3, sprite.size.y * 0.5)
 			tunic_highlight.position = Vector2(sprite.size.x * 0.7, sprite.size.y * 0.45)
+			# Cara visible normal
+			head.visible = true
+			head.size = Vector2(sprite.size.x * 0.85, sprite.size.y * 0.45)
+			head.position = Vector2(sprite.size.x * 0.075, sprite.size.y * 0.05)
