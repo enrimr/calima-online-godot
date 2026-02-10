@@ -281,13 +281,25 @@ func _on_chat_message_sent(text: String) -> void:
 	if game_state and game_state.player:
 		game_state.player.show_chat_bubble(text, 3.0)
 	
+	# Añadir al historial del chat (ya se hace en ChatBox.send_message)
+	# pero asegurar que se ve
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if chat_box:
+		# El mensaje ya está en el historial porque ChatBox.send_message() 
+		# llama a add_message() antes de emitir la señal
+		pass
+	
 	# Si está en modo online, enviar al servidor via WebSocket
 	if game_state and game_state.is_online:
-		# TODO: Implementar SocketClient como autoload y enviar mensaje
-		# var socket_client = get_node_or_null("/root/SocketClient")
-		# if socket_client and socket_client.is_connected:
-		#     socket_client.send_chat_message(text)
-		print("🌐 Would send to server in online mode: %s" % text)
+		# Cargar SocketClient (ya existe en scripts/network/)
+		var socket_client_script = load("res://scripts/network/SocketClient.gd")
+		if socket_client_script:
+			# Por ahora, preparado para cuando SocketClient esté como autoload
+			print("🌐 Online mode: would send via SocketClient")
+			print("   Message: %s" % text)
+			print("   TODO: Configure SocketClient as autoload to enable multiplayer chat")
+		else:
+			print("⚠️ SocketClient script not found")
 
 func _animate_water_tile(water_tile: ColorRect) -> void:
 	# Añadir overlay de ondas sobre el agua
