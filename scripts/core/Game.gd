@@ -32,6 +32,9 @@ func _ready() -> void:
 	# Crear UI básica
 	_setup_ui()
 	
+	# Crear sistema de chat
+	_setup_chat()
+	
 	print("✅ Juego inicializado correctamente")
 
 func _setup_nodes() -> void:
@@ -258,6 +261,25 @@ func _update_ui() -> void:
 			player.grid_x, player.grid_y,
 			game_state.current_map
 		]
+
+func _setup_chat() -> void:
+	# Cargar script de chat
+	var chat_script = load("res://scripts/ui/ChatBox.gd")
+	var chat = chat_script.new()
+	chat.name = "ChatBox"
+	
+	# Conectar señal para enviar mensajes al servidor
+	chat.message_sent.connect(_on_chat_message_sent)
+	
+	ui_layer.add_child(chat)
+	print("💬 Chat system added")
+
+func _on_chat_message_sent(text: String) -> void:
+	print("📤 Sending chat message: %s" % text)
+	# TODO: Enviar al servidor via SocketClient si está en modo online
+	# var socket_client = get_node_or_null("/root/SocketClient")
+	# if socket_client and game_state.is_online:
+	#     socket_client.send_chat_message(text)
 
 func _animate_water_tile(water_tile: ColorRect) -> void:
 	# Añadir overlay de ondas sobre el agua
