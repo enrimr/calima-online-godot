@@ -131,7 +131,7 @@ static func get_race(id: String) -> Dictionary:
 			return race
 	return RACES.HUMAN  # Default
 
-static func get_class(id: String) -> Dictionary:
+static func get_character_class(id: String) -> Dictionary:
 	for char_class in CLASSES.values():
 		if char_class.id == id:
 			return char_class
