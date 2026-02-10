@@ -63,8 +63,9 @@ func _create_ui() -> void:
 	gradient_texture.fill_from = Vector2(0.5, 0)
 	gradient_texture.fill_to = Vector2(0.5, 1)
 	
-	bg.texture = gradient_texture
-	bg.texture_mode = ColorRect.TEXTURE_MODE_STRETCH
+	# ColorRect no usa texture_mode, usar TextureRect si se necesita
+	# Por ahora, usar solo el color del gradiente convertido a color sólido
+	bg.color = Color("16213e")  # Color base del tema
 	add_child(bg)
 	
 	# Añadir efecto de estrellas/partículas en el fondo
@@ -760,9 +761,9 @@ func _add_background_particles(parent: Node) -> void:
 	particles.amount = 100
 	particles.lifetime = 8.0
 	particles.preprocess = 2.0
-	particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_BOX
-	particles.emission_box_extents = Vector3(640, 416, 0)
-	particles.position = Vector2(640, 416)
+	particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	particles.emission_rect_extents = Vector2(640, 50)  # Rectángulo en la parte superior
+	particles.position = Vector2(640, 0)
 	
 	# Configuración de partículas (estrellas brillantes)
 	particles.direction = Vector2(0, 1)
