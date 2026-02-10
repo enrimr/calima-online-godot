@@ -547,18 +547,61 @@ func _on_login_pressed() -> void:
 		print("❌ Username and password required")
 		return
 	
-	# Por ahora, login simplificado (TODO: conectar con servidor)
-	user_data = {
-		"username": username,
-		"id": "temp_" + username
-	}
+	print("🔐 Logging in: %s" % username)
 	
-	print("✅ Logged in as: %s" % username)
-	show_screen(Screen.CHARACTERS)
+	# Llamar al servidor real
+	var api_client = get_node("/root/ApiClient")
+	var response = await api_client.login(username, password)
+	
+	if response.get("success", false):
+		# Login exitoso
+		user_data = {
+			"username": response.data.get("username", username),
+			"id": response.data.get("userId", ""),
+			"role": response.data.get("role", "user")
+		}
+		
+		print("✅ Logged in as: %s" % user_data.username)
+		
+		# Cargar personajes del servidor
+		await _load_characters_from_server()
+		
+		show_screen(Screen.CHARACTERS)
+	else:
+		print("❌ Login failed: %s" % response.get("message", "Unknown error"))
+		# TODO: Mostrar mensaje de error en UI
 
 func _on_register_pressed() -> void:
-	print("📝 Register functionality - TBD")
-	show_screen(Screen.LOGIN)
+	var username_input = get_node("MainContainer/VBox/PanelContainer/PanelsVBox/RegisterPanel/UsernameInput")
+	var email_input = get_node("MainContainer/VBox/PanelContainer/PanelsVBox/RegisterPanel/EmailInput")
+	var password_input = get_node("MainContainer/VBox/PanelContainer/PanelsVBox/RegisterPanel/PasswordInput")
+	
+	var username = username_input.text.strip_edges()
+	var email = email_input.text.strip_edges()
+	var password = password_input.text
+	
+	if username.is_empty() or email.is_empty() or password.is_empty():
+		print("❌ All fields required")
+		return
+	
+	print("📝 Registering user: %s" % username)
+	
+	# Llamar al servidor real
+	var api_client = get_node("/root/ApiClient")
+	var response = await api_client.register(username, email, password)
+	
+	if response.get("success", false):
+		print("✅ Account created successfully")
+		# Auto-login after register
+		user_data = {
+			"username": username,
+			"id": response.data.get("userId", ""),
+			"role": "user"
+		}
+		await _load_characters_from_server()
+		show_screen(Screen.CHARACTERS)
+	else:
+		print("❌ Register failed: %s" % response.get("message", "Unknown error"))
 
 func _on_logout_pressed() -> void:
 	user_data.clear()
@@ -698,31 +741,30 @@ func _on_create_character_pressed() -> void:
 		print("❌ Skin color required")
 		return
 	
-	# Crear personaje
-	var new_character = {
-		"name": creation_data.name,
-		"class": creation_data.class,
-		"race": creation_data.race,
-		"level": 1,
-		"appearance": {
-			"tunic_color": creation_data.tunic_color,
-			"skin_color": creation_data.skin_color,
-			"hair_color": creation_data.hair_color,
-			"hair_style": creation_data.hair_style
-		}
-	}
+	print("🎨 Creating character: %s" % creation_data.name)
 	
-	characters.append(new_character)
-	print("✅ Character created: %s" % new_character.name)
+	# Crear personaje en el servidor
+	var success = await _create_character_on_server()
 	
-	show_screen(Screen.CHARACTERS)
+	if success:
+		# Recargar personajes del servidor
+		await _load_characters_from_server()
+		show_screen(Screen.CHARACTERS)
+	else:
+		print("❌ Failed to create character on server")
 
 func _play_with_character(index: int) -> void:
 	if index < 0 or index >= characters.size():
 		return
 	
 	var character = characters[index]
+	var character_id = character.get("id", "")
+	
 	print("🎮 Playing with character: %s" % character.name)
+	
+	# Seleccionar personaje en el servidor
+	if not character_id.is_empty():
+		await _select_character_on_server(character_id)
 	
 	_start_game(true, user_data, character)
 
@@ -750,9 +792,25 @@ func _delete_character(index: int) -> void:
 		return
 	
 	var character = characters[index]
+	var character_id = character.get("id", "")
+	
+	if character_id.is_empty():
+		print("❌ Character has no ID, cannot delete from server")
+		characters.remove_at(index)
+		_refresh_characters_list()
+		return
+	
 	print("🗑️ Deleting character: %s" % character.name)
-	characters.remove_at(index)
-	_refresh_characters_list()
+	
+	# Eliminar del servidor
+	var success = await _delete_character_from_server(character_id)
+	
+	if success:
+		# Recargar personajes del servidor
+		await _load_characters_from_server()
+		_refresh_characters_list()
+	else:
+		print("❌ Failed to delete from server")
 
 func _add_background_particles(parent: Node) -> void:
 	# Crear sistema de partículas para efecto de estrellas
@@ -789,3 +847,81 @@ func _animate_title(title: Label) -> void:
 	color_tween.set_loops()
 	color_tween.tween_property(title, "modulate", Color(1.2, 1.1, 0.8), 1.5)
 	color_tween.tween_property(title, "modulate", Color(1.0, 1.0, 1.0), 1.5)
+
+# ==================== SERVER INTEGRATION ====================
+
+func _load_characters_from_server() -> void:
+	var api_client = get_node("/root/ApiClient")
+	var response = await api_client.get_characters()
+	
+	if response.get("success", false) and response.has("data"):
+		characters.clear()
+		for server_char in response.data:
+			var local_char = {
+				"id": server_char.get("_id", ""),
+				"name": server_char.get("name", ""),
+				"class": server_char.get("class", ""),
+				"race": server_char.get("race", "human"),
+				"level": server_char.get("stats", {}).get("level", 1),
+				"appearance": server_char.get("appearance", {})
+			}
+			characters.append(local_char)
+		
+		print("✅ Loaded %d characters from server" % characters.size())
+	else:
+		print("⚠️ Failed to load characters from server")
+
+func _create_character_on_server() -> bool:
+	var api_client = get_node("/root/ApiClient")
+	
+	# Mapear apariencia al formato del servidor
+	var appearance = {
+		"body": _get_tunic_color_id(creation_data.tunic_color),
+		"head": _get_skin_color_id(creation_data.skin_color),
+		"heading": 3
+	}
+	
+	var response = await api_client.create_character(
+		creation_data.name,
+		creation_data.class,
+		appearance
+	)
+	
+	if response.get("success", false):
+		print("✅ Character created on server")
+		return true
+	else:
+		print("❌ Failed to create character: %s" % response.get("message", "Unknown error"))
+		return false
+
+func _delete_character_from_server(character_id: String) -> bool:
+	var api_client = get_node("/root/ApiClient")
+	var response = await api_client.delete_character(character_id)
+	
+	if response.get("success", false):
+		print("✅ Character deleted from server")
+		return true
+	else:
+		print("❌ Failed to delete character: %s" % response.get("message", "Unknown error"))
+		return false
+
+func _select_character_on_server(character_id: String) -> bool:
+	var api_client = get_node("/root/ApiClient")
+	var response = await api_client.select_character(character_id)
+	
+	if response.get("success", false):
+		print("✅ Character selected on server")
+		return true
+	else:
+		print("❌ Failed to select character: %s" % response.get("message", "Unknown error"))
+		return false
+
+# Mapeo de colores a IDs del servidor
+func _get_tunic_color_id(color_name: String) -> int:
+	var mapping = {"red": 1, "blue": 2, "green": 3, "yellow": 4, "purple": 5, 
+				   "orange": 6, "pink": 7, "brown": 8, "black": 9, "white": 10}
+	return mapping.get(color_name, 2)
+
+func _get_skin_color_id(color_name: String) -> int:
+	var mapping = {"light": 1, "medium": 2, "tan": 3, "dark": 4, "gray": 5, "green": 6}
+	return mapping.get(color_name, 1)

@@ -23,6 +23,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameState="*res://scripts/core/GameState.gd"
+ApiClient="*res://scripts/network/ApiClient.gd"
 
 [display]
 
