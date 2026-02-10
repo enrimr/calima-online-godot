@@ -1,0 +1,426 @@
+extends CharacterBody2D
+class_name Player
+
+## Entidad del jugador principal
+## Portado desde calima-online-client/js/entities/Player.js
+
+# Stats del jugador
+var hp: int = GameConfig.PlayerConfig.STARTING_HP
+var max_hp: int = GameConfig.PlayerConfig.STARTING_HP
+var mana: int = GameConfig.PlayerConfig.STARTING_MANA
+var max_mana: int = GameConfig.PlayerConfig.STARTING_MANA
+var level: int = GameConfig.LevelConfig.STARTING_LEVEL
+var experience: int = GameConfig.LevelConfig.STARTING_EXP
+var gold: int = 0
+
+# Posición en la grilla
+var grid_x: int = GameConfig.PlayerConfig.STARTING_X
+var grid_y: int = GameConfig.PlayerConfig.STARTING_Y
+
+# Estado del jugador
+var is_alive: bool = true
+var is_ghost: bool = false
+var is_moving: bool = false
+var can_move: bool = true
+var last_move_time: float = 0.0
+
+# Dirección actual (0=sur, 1=norte, 2=este, 3=oeste)
+var heading: int = 0
+
+# Apariencia del personaje
+var character_name: String = ""
+var character_class: String = ""
+var race: String = ""
+var appearance: Dictionary = {}
+
+# Combate
+var last_attack_time: float = 0.0
+var target_enemy = null
+var target_player = null
+var criminal_points: int = 0
+
+# Inventario
+var inventory: Array = []
+var equipped_weapon = null
+var equipped_armor = null
+var equipped_shield = null
+
+# Meditación
+var is_meditating: bool = false
+
+# Señales
+signal hp_changed(new_hp: int, max_hp: int)
+signal mana_changed(new_mana: int, max_mana: int)
+signal experience_changed(new_exp: int, level: int)
+signal gold_changed(new_gold: int)
+signal level_up(new_level: int)
+signal died()
+signal resurrected()
+
+func _ready() -> void:
+	# Configurar el nodo
+	z_index = 10  # Jugador siempre encima de otros elementos
+	
+	# Crear sprite visual para el jugador
+	_create_player_sprite()
+	
+	# Sincronizar posición en pantalla con posición en grilla
+	position = Vector2(grid_x * GameConfig.TILE_SIZE, grid_y * GameConfig.TILE_SIZE)
+	
+	print("✅ Player inicializado en grid (%d, %d)" % [grid_x, grid_y])
+
+func _create_player_sprite() -> void:
+	# Crear un ColorRect como sprite temporal del jugador
+	var sprite = ColorRect.new()
+	sprite.name = "PlayerSprite"
+	sprite.size = Vector2(GameConfig.TILE_SIZE - 4, GameConfig.TILE_SIZE - 4)
+	sprite.position = Vector2(2, 2)  # Alineado con el tile (margen de 2px)
+	sprite.color = Color(0.2, 0.5, 1.0)  # Azul para el jugador
+	add_child(sprite)
+	
+	# Crear sombra debajo del jugador
+	var shadow = ColorRect.new()
+	shadow.name = "Shadow"
+	shadow.size = Vector2(GameConfig.TILE_SIZE - 8, 4)
+	shadow.position = Vector2(4, GameConfig.TILE_SIZE - 6)
+	shadow.color = Color(0, 0, 0, 0.3)  # Negro semi-transparente
+	shadow.z_index = -1
+	add_child(shadow)
+	
+	# Añadir un borde para destacar
+	var border = ColorRect.new()
+	border.name = "PlayerBorder"
+	border.size = Vector2(GameConfig.TILE_SIZE - 6, GameConfig.TILE_SIZE - 6)
+	border.position = Vector2(1, 1)
+	border.color = Color(1.0, 1.0, 1.0, 0.8)  # Blanco semi-transparente
+	sprite.add_child(border)
+	
+	# Añadir indicador de dirección (pequeño rectángulo) - se actualizará con heading
+	var direction_indicator = ColorRect.new()
+	direction_indicator.name = "DirectionIndicator"
+	direction_indicator.size = Vector2(4, 8)
+	direction_indicator.color = Color(1.0, 1.0, 0.0)  # Amarillo
+	sprite.add_child(direction_indicator)
+	
+	_update_direction_indicator()
+	
+	# Crear sistema de partículas para efectos de movimiento
+	var particles = CPUParticles2D.new()
+	particles.name = "WalkParticles"
+	particles.emitting = false
+	particles.amount = 8
+	particles.lifetime = 0.5
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	particles.direction = Vector2(0, 1)
+	particles.spread = 45
+	particles.gravity = Vector2(0, 200)
+	particles.initial_velocity_min = 20
+	particles.initial_velocity_max = 40
+	particles.scale_amount_min = 2
+	particles.scale_amount_max = 4
+	particles.color = Color(0.8, 0.7, 0.5, 0.6)
+	add_child(particles)
+
+func _update_direction_indicator() -> void:
+	var sprite = get_node_or_null("PlayerSprite")
+	if not sprite:
+		return
+	
+	var indicator = sprite.get_node_or_null("DirectionIndicator")
+	if not indicator:
+		return
+	
+	# Actualizar posición del indicador según la dirección
+	match heading:
+		0:  # Sur
+			indicator.position = Vector2(sprite.size.x / 2 - 2, sprite.size.y - 10)
+			indicator.size = Vector2(4, 8)
+		1:  # Norte
+			indicator.position = Vector2(sprite.size.x / 2 - 2, 2)
+			indicator.size = Vector2(4, 8)
+		2:  # Este
+			indicator.position = Vector2(sprite.size.x - 10, sprite.size.y / 2 - 2)
+			indicator.size = Vector2(8, 4)
+		3:  # Oeste
+			indicator.position = Vector2(2, sprite.size.y / 2 - 2)
+			indicator.size = Vector2(8, 4)
+
+func _physics_process(delta: float) -> void:
+	if not is_alive or is_ghost:
+		return
+	
+	# Control de movimiento
+	if can_move and not is_moving:
+		handle_movement_input()
+
+func handle_movement_input() -> void:
+	# Verificar cooldown de movimiento
+	var current_time = Time.get_ticks_msec() / 1000.0
+	if current_time - last_move_time < GameConfig.PlayerConfig.MOVE_DELAY:
+		return
+	
+	var move_x = 0
+	var move_y = 0
+	var new_heading = heading
+	
+	# Detectar input de movimiento
+	if Input.is_action_pressed("move_up"):
+		move_y = -1
+		new_heading = 1  # Norte
+	elif Input.is_action_pressed("move_down"):
+		move_y = 1
+		new_heading = 0  # Sur
+	elif Input.is_action_pressed("move_left"):
+		move_x = -1
+		new_heading = 3  # Oeste
+	elif Input.is_action_pressed("move_right"):
+		move_x = 1
+		new_heading = 2  # Este
+	
+	# Si hay movimiento
+	if move_x != 0 or move_y != 0:
+		heading = new_heading
+		try_move(move_x, move_y)
+		last_move_time = current_time
+
+func try_move(dx: int, dy: int) -> bool:
+	var new_x = grid_x + dx
+	var new_y = grid_y + dy
+	
+	# Obtener GameState
+	var game_state = get_node("/root/GameState")
+	if not game_state:
+		return false
+	
+	# Verificar si la posición es válida
+	if not game_state.is_walkable(new_x, new_y):
+		return false
+	
+	# Verificar colisión con enemigos
+	if game_state.check_enemy_collision(new_x, new_y):
+		return false
+	
+	# Verificar colisión con NPCs
+	if game_state.check_npc_collision(new_x, new_y):
+		return false
+	
+	# Verificar colisión con jugadores online
+	if game_state.check_online_player_collision(new_x, new_y):
+		return false
+	
+	# Movimiento válido - actualizar posición
+	grid_x = new_x
+	grid_y = new_y
+	
+	# Actualizar indicador de dirección
+	_update_direction_indicator()
+	
+	# Emitir partículas de movimiento
+	_emit_walk_particles()
+	
+	# Determinar si estamos en agua para splash
+	var current_tile_type = _get_current_tile_type()
+	if current_tile_type == GameConfig.TileType.WATER:
+		_emit_splash_particles()
+	
+	# Animar movimiento con pequeño rebote
+	var target_pos = Vector2(grid_x * GameConfig.TILE_SIZE, grid_y * GameConfig.TILE_SIZE)
+	var tween = create_tween()
+	tween.tween_property(self, "position", target_pos, GameConfig.PlayerConfig.MOVE_DELAY)
+	
+	# Añadir ligero rebote al sprite durante el movimiento
+	_animate_walk_bounce()
+	
+	is_moving = true
+	tween.finished.connect(func(): is_moving = false)
+	
+	return true
+
+func _emit_walk_particles() -> void:
+	var particles = get_node_or_null("WalkParticles")
+	if particles:
+		# Configurar dirección de partículas según heading
+		match heading:
+			0:  # Sur
+				particles.direction = Vector2(0, -1)
+			1:  # Norte
+				particles.direction = Vector2(0, 1)
+			2:  # Este
+				particles.direction = Vector2(-1, 0)
+			3:  # Oeste
+				particles.direction = Vector2(1, 0)
+		
+		particles.restart()
+
+func _emit_splash_particles() -> void:
+	# Crear partículas de splash en agua
+	var splash = CPUParticles2D.new()
+	splash.emitting = true
+	splash.amount = 12
+	splash.lifetime = 0.6
+	splash.one_shot = true
+	splash.explosiveness = 0.8
+	splash.spread = 180
+	splash.gravity = Vector2(0, 300)
+	splash.initial_velocity_min = 40
+	splash.initial_velocity_max = 80
+	splash.scale_amount_min = 2
+	splash.scale_amount_max = 5
+	splash.color = Color(0.3, 0.5, 0.9, 0.7)  # Azul agua
+	add_child(splash)
+	
+	# Eliminar las partículas después de terminar
+	await get_tree().create_timer(splash.lifetime).timeout
+	splash.queue_free()
+
+func _animate_walk_bounce() -> void:
+	var sprite = get_node_or_null("PlayerSprite")
+	if not sprite:
+		return
+	
+	var original_pos = sprite.position
+	var bounce_height = -3  # Píxeles hacia arriba
+	
+	var tween = create_tween()
+	tween.tween_property(sprite, "position:y", original_pos.y + bounce_height, GameConfig.PlayerConfig.MOVE_DELAY * 0.5)
+	tween.tween_property(sprite, "position:y", original_pos.y, GameConfig.PlayerConfig.MOVE_DELAY * 0.5)
+
+# Funciones de combate
+func attack_enemy(enemy) -> void:
+	var current_time = Time.get_ticks_msec() / 1000.0
+	if current_time - last_attack_time < GameConfig.Combat.ATTACK_COOLDOWN:
+		return
+	
+	# Calcular daño
+	var damage = randi_range(
+		GameConfig.PlayerConfig.BASE_DAMAGE_MIN + (level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL),
+		GameConfig.PlayerConfig.BASE_DAMAGE_MAX + (level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL)
+	)
+	
+	# Aplicar daño al enemigo
+	if enemy.has_method("take_damage"):
+		enemy.take_damage(damage)
+	
+	last_attack_time = current_time
+	print("⚔️ Player ataca al enemigo causando %d de daño" % damage)
+
+func take_damage(damage: int, attacker_name: String = "") -> void:
+	if not is_alive or is_ghost:
+		return
+	
+	hp -= damage
+	hp = max(0, hp)
+	
+	hp_changed.emit(hp, max_hp)
+	
+	print("💔 Player recibe %d de daño (%d/%d HP)" % [damage, hp, max_hp])
+	
+	# Verificar muerte
+	if hp <= 0:
+		die(attacker_name)
+
+func die(killer_name: String = "") -> void:
+	is_alive = false
+	is_ghost = true
+	hp = 0
+	
+	died.emit()
+	
+	if killer_name:
+		print("💀 Player ha muerto a manos de %s" % killer_name)
+	else:
+		print("💀 Player ha muerto")
+
+func resurrect() -> void:
+	is_alive = true
+	is_ghost = false
+	hp = max_hp
+	mana = max_mana
+	
+	resurrected.emit()
+	hp_changed.emit(hp, max_hp)
+	mana_changed.emit(mana, max_mana)
+	
+	print("⛪ Player ha resucitado")
+
+# Funciones de stats
+func add_experience(exp: int) -> void:
+	experience += exp
+	experience_changed.emit(experience, level)
+	
+	# Verificar level up
+	check_level_up()
+
+func check_level_up() -> void:
+	var exp_needed = calculate_exp_needed(level)
+	
+	if experience >= exp_needed:
+		level += 1
+		experience -= exp_needed
+		
+		# Incrementar stats
+		max_hp += GameConfig.LevelConfig.HP_GAIN_PER_LEVEL
+		max_mana += GameConfig.LevelConfig.MANA_GAIN_PER_LEVEL
+		hp = max_hp
+		mana = max_mana
+		
+		level_up.emit(level)
+		hp_changed.emit(hp, max_hp)
+		mana_changed.emit(mana, max_mana)
+		
+		print("🎉 ¡LEVEL UP! Nivel %d" % level)
+
+func calculate_exp_needed(current_level: int) -> int:
+	return int(GameConfig.LevelConfig.BASE_EXP_TO_LEVEL * pow(GameConfig.LevelConfig.EXP_MULTIPLIER, current_level - 1))
+
+func add_gold(amount: int) -> void:
+	gold += amount
+	gold_changed.emit(gold)
+	print("💰 +%d oro (Total: %d)" % [amount, gold])
+
+func consume_mana(amount: int) -> bool:
+	if mana < amount:
+		return false
+	
+	mana -= amount
+	mana_changed.emit(mana, max_mana)
+	return true
+
+func restore_mana(amount: int) -> void:
+	mana = min(mana + amount, max_mana)
+	mana_changed.emit(mana, max_mana)
+
+func heal(amount: int) -> void:
+	hp = min(hp + amount, max_hp)
+	hp_changed.emit(hp, max_hp)
+	print("💚 +%d HP (%d/%d)" % [amount, hp, max_hp])
+
+# Dirección del heading a vector
+func heading_to_vector() -> Vector2:
+	match heading:
+		0:  # Sur
+			return Vector2(0, 1)
+		1:  # Norte
+			return Vector2(0, -1)
+		2:  # Este
+			return Vector2(1, 0)
+		3:  # Oeste
+			return Vector2(-1, 0)
+		_:
+			return Vector2.ZERO
+
+# Obtener estado criminal
+func get_criminal_status() -> Dictionary:
+	return GameConfig.get_criminal_status(criminal_points)
+
+# Obtener el tipo de tile actual
+func _get_current_tile_type() -> int:
+	var game_state = get_node("/root/GameState")
+	if not game_state or game_state.map.is_empty():
+		return -1
+	
+	if grid_y >= game_state.map.size() or grid_x >= game_state.map[grid_y].size():
+		return -1
+	
+	return game_state.map[grid_y][grid_x]

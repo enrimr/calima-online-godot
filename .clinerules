@@ -1,0 +1,229 @@
+# Reglas para calima-online-steam (Godot Edition)
+
+## Lenguaje y Framework
+- Este proyecto usa **GDScript** (lenguaje de Godot Engine 4.2+)
+- **NO uses Python, JavaScript, ni otros lenguajes** a menos que sea explícitamente necesario
+- Todas las lógicas del juego deben estar en GDScript (.gd)
+
+## Convenciones de Nomenclatura
+
+### Archivos
+- Archivos de script: `PascalCase.gd` (ej: `GameConfig.gd`, `Player.gd`)
+- Archivos de escena: `PascalCase.tscn` (ej: `Main.tscn`, `Player.tscn`)
+- Recursos: `snake_case` (ej: `player_sprite.png`, `sword_icon.png`)
+
+### Código
+- **Clases**: PascalCase con `class_name` (ej: `class_name Player`)
+- **Variables**: snake_case (ej: `is_alive`, `max_hp`, `grid_x`)
+- **Constantes**: UPPER_CASE (ej: `TILE_SIZE`, `MAX_HP`)
+- **Funciones**: snake_case (ej: `take_damage()`, `add_experience()`)
+- **Señales**: snake_case (ej: `signal hp_changed`)
+- **Enums**: PascalCase para el enum, UPPER_CASE para valores (ej: `enum TileType { GRASS = 0 }`)
+
+### Comentarios
+```gdscript
+## Documentación de clase/función (doble ##)
+## Se muestra en el sistema de ayuda de Godot
+
+# Comentario normal de línea (simple #)
+```
+
+## Arquitectura de Godot
+
+### Estructura de Nodos
+- Usar `extends Node` para autoloads/singletons
+- Usar `extends CharacterBody2D` para entidades que se mueven
+- Usar `extends Node2D` para entidades estáticas
+- Usar `extends Control` para elementos de UI
+
+### Señales (Signals)
+- Preferir señales sobre llamadas directas para desacoplar código
+- Definir señales al inicio de la clase
+- Nombres descriptivos en presente (ej: `hp_changed`, `died`, `item_picked`)
+
+### Autoloads (Singletons)
+- GameState debe ser autoload accesible globalmente
+- GameConfig como clase estática (sin autoload)
+- SocketClient como autoload para modo online
+
+## Portado desde JavaScript
+
+### Equivalencias Comunes
+```gdscript
+# JavaScript -> GDScript
+
+# Variables
+let/const/var -> var
+const CONFIG -> class_name GameConfig (clase estática)
+
+# Funciones
+function name() {} -> func name():
+() => {} -> func():
+async function -> func con await
+
+# Control de flujo
+if (...) {} -> if ...:
+for (let i = 0; i < n; i++) -> for i in range(n):
+forEach(item => {}) -> for item in array:
+
+# Clases
+class Name {} -> class_name Name / extends Node
+new Name() -> Name.new()
+this. -> self.
+
+# Timers
+setTimeout(fn, ms) -> await get_tree().create_timer(ms/1000.0).timeout
+requestAnimationFrame() -> _process(delta) o _physics_process(delta)
+
+# Arrays y Diccionarios
+[] -> []
+{} -> {}
+array.push() -> array.append()
+array.length -> array.size()
+delete dict[key] -> dict.erase(key)
+
+# Math
+Math.random() -> randf()
+Math.floor() -> floor()
+Math.abs() -> abs()
+```
+
+### Patrones de Conversión
+
+#### Event Listeners → Señales
+```javascript
+// JavaScript
+element.addEventListener('click', callback)
+
+// GDScript
+signal clicked
+clicked.connect(callback)
+clicked.emit()
+```
+
+#### Promises → Coroutines
+```javascript
+// JavaScript
+async function doSomething() {
+    await delay(1000);
+    return result;
+}
+
+// GDScript
+func do_something():
+    await get_tree().create_timer(1.0).timeout
+    return result
+```
+
+## Referencia al Cliente Original
+
+- **Fuente**: `../calima-online-client/js/`
+- Mantener la **misma lógica** pero adaptada a Godot
+- Mantener **compatibilidad** con el servidor existente
+- Respetar los **mismos eventos WebSocket**
+
+## Organización de Scripts
+
+### Core (scripts/core/)
+- `GameConfig.gd`: Configuración global (constantes, enums)
+- `GameState.gd`: Estado del juego (singleton/autoload)
+- `Game.gd`: Orquestador principal del juego
+
+### Entities (scripts/entities/)
+- `Player.gd`: Jugador (extends CharacterBody2D)
+- `Enemy.gd`: Enemigos (extends CharacterBody2D)
+- `NPC.gd`: NPCs (extends CharacterBody2D)
+- `OnlinePlayer.gd`: Otros jugadores (extends CharacterBody2D)
+
+### Systems (scripts/systems/)
+- `Combat.gd`: Sistema de combate
+- `Inventory.gd`: Sistema de inventario
+- `MagicSystem.gd`: Sistema de magia
+- `AudioManager.gd`: Gestión de audio
+
+### Network (scripts/network/)
+- `SocketClient.gd`: Cliente WebSocket (singleton/autoload)
+- `MultiplayerManager.gd`: Gestión de sincronización multijugador
+
+### World (scripts/world/)
+- `MapGenerator.gd`: Generación procedural de mapas
+- `StaticWorldMaps.gd`: Mapas estáticos predefinidos
+- `ObjectGenerator.gd`: Generación de objetos en el mundo
+
+### UI (scripts/ui/)
+- `UI.gd`: Sistema principal de UI
+- `Chat.gd`: Sistema de chat
+- `LoginScreen.gd`: Pantalla de login
+- `InventoryUI.gd`: Interfaz de inventario
+
+## Buenas Prácticas Godot
+
+### Performance
+- Usar `@onready` para referencias a nodos
+- Evitar `get_node()` en `_process()` o `_physics_process()`
+- Usar object pooling para entidades que se crean/destruyen frecuentemente
+- Preferir señales sobre polling
+
+### Tipado
+- Usar tipado estático cuando sea posible:
+```gdscript
+var hp: int = 100
+var name: String = "Player"
+func take_damage(damage: int) -> void:
+```
+
+### Recursos
+- Precargar recursos con `preload()` cuando sea posible
+- Usar `load()` solo para carga dinámica
+- Organizar recursos en `resources/`
+
+### Escenas
+- Separar lógica (script) de presentación (escena)
+- Usar escenas instanciables para entidades reutilizables
+- Main scene debe ser `scenes/Main.tscn`
+
+## Testing en Godot
+
+- Usar escenas de prueba en `scenes/tests/`
+- Usar el debugger integrado de Godot (F5 para debug mode)
+- Prints informativos con emojis para claridad (ej: `print("✅ Sistema inicializado")`)
+
+## Compatibilidad con Servidor
+
+El servidor está en Node.js y usa WebSocket. **NO modificar el protocolo de comunicación**.
+
+### Eventos WebSocket (mantener compatibilidad)
+- `join_game`: Unirse al juego
+- `player_move`: Movimiento del jugador
+- `player_joined`: Nuevo jugador se une
+- `player_left`: Jugador sale
+- `player_moved`: Jugador se mueve
+- `chat_message`: Mensaje de chat
+- `attack_player`: Atacar jugador
+- `attack_npc`: Atacar NPC
+- Y todos los demás eventos del servidor original
+
+## Notas Importantes
+
+- **NO reinventar la rueda**: Si algo funciona en el cliente JS, portar la misma lógica
+- **Mantener estructura similar**: Facilita mantener ambos clientes sincronizados
+- **Documentar diferencias**: Si algo debe hacerse diferente en Godot, documentar por qué
+- **Priorizar funcionalidad**: Primero que funcione, luego optimizar
+
+## Sistema de Tiles
+
+- Usar `TileMap` para renderizar el mapa
+- Tiles de 32x32 píxeles (GameConfig.TILE_SIZE)
+- Múltiples capas: base, techos, puertas, ventanas, props
+- Sistema de colisiones basado en el tipo de tile
+
+## Progreso del Port
+
+Ver `README.md` para estado actual de sistemas portados.
+
+Cuando trabajes en este proyecto:
+1. Lee el código JavaScript original primero
+2. Entiende la lógica
+3. Traduce a GDScript manteniendo la misma estructura
+4. Prueba en Godot Editor
+5. Actualiza el README.md con el progreso

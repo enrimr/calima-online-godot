@@ -1,0 +1,282 @@
+extends Node2D
+
+## Orquestador principal del juego
+## Portado desde calima-online-client/js/core/Game.js
+
+@onready var game_state  # No tipar explícitamente (es autoload)
+@onready var tile_map: TileMap
+@onready var camera: Camera2D
+@onready var ui_layer: CanvasLayer
+
+func _ready() -> void:
+	print("🎮 Inicializando Calima Online...")
+	
+	# Obtener o crear GameState
+	game_state = get_node_or_null("/root/GameState")
+	if not game_state:
+		print("⚠️ GameState no encontrado como autoload, creando localmente")
+		game_state = GameState.new()
+		add_child(game_state)
+	
+	# Crear nodos necesarios
+	_setup_nodes()
+	
+	# Generar mapa inicial
+	_generate_initial_map()
+	
+	# Configurar cámara
+	_setup_camera()
+	
+	# Crear UI básica
+	_setup_ui()
+	
+	print("✅ Juego inicializado correctamente")
+
+func _setup_nodes() -> void:
+	# Crear TileMap para renderizar el mapa
+	tile_map = TileMap.new()
+	tile_map.name = "TileMap"
+	add_child(tile_map)
+	
+	# Configurar el TileSet (lo crearemos después)
+	_setup_tileset()
+	
+	# Crear cámara
+	camera = Camera2D.new()
+	camera.name = "Camera"
+	add_child(camera)
+	
+	# Crear capa de UI
+	ui_layer = CanvasLayer.new()
+	ui_layer.name = "UI"
+	add_child(ui_layer)
+
+func _setup_tileset() -> void:
+	# Por ahora, crear un tileset básico con colores
+	var tile_set = TileSet.new()
+	tile_map.tile_set = tile_set
+	
+	# TODO: Aquí se configurarían los tiles con texturas reales
+	# Por ahora dejamos el tileset vacío y renderizaremos con ColorRect
+
+func _generate_initial_map() -> void:
+	print("🗺️ Generando mapa inicial...")
+	
+	# Generar mapa usando MapGenerator
+	var map_data = MapGenerator.generate_map(game_state.current_map)
+	
+	# Asignar al game_state
+	game_state.map = map_data.map
+	game_state.roof_layer = map_data.roof_layer
+	game_state.door_layer = map_data.door_layer
+	game_state.window_layer = map_data.window_layer
+	game_state.prop_layer = map_data.prop_layer
+	
+	# Renderizar el mapa
+	_render_map()
+	
+	print("✅ Mapa cargado: %dx%d" % [game_state.map.size(), game_state.map[0].size()])
+
+func _render_map() -> void:
+	# Limpiar renderizado anterior
+	for child in get_children():
+		if child.name.begins_with("Tile_"):
+			child.queue_free()
+	
+	# Renderizar cada tile como un ColorRect con bordes
+	for y in range(game_state.map.size()):
+		for x in range(game_state.map[y].size()):
+			var tile_type = game_state.map[y][x]
+			var tile_colors = _get_tile_colors(tile_type)
+			
+			# Tile base
+			var rect = ColorRect.new()
+			rect.name = "Tile_%d_%d" % [x, y]
+			rect.position = Vector2(x * GameConfig.TILE_SIZE, y * GameConfig.TILE_SIZE)
+			rect.size = Vector2(GameConfig.TILE_SIZE, GameConfig.TILE_SIZE)
+			rect.color = tile_colors.base
+			add_child(rect)
+			
+			# Añadir borde/detalle si existe
+			if tile_colors.has("border"):
+				var border = ColorRect.new()
+				border.name = "Border"
+				border.size = Vector2(GameConfig.TILE_SIZE - 2, GameConfig.TILE_SIZE - 2)
+				border.position = Vector2(1, 1)
+				border.color = tile_colors.border
+				rect.add_child(border)
+			
+			# Añadir efecto de variación para dar textura
+			if tile_colors.has("variation"):
+				_add_tile_variation(rect, tile_type)
+			
+			# Añadir animación de agua
+			if tile_type == GameConfig.TileType.WATER:
+				_animate_water_tile(rect)
+
+func _get_tile_colors(tile_type: int) -> Dictionary:
+	match tile_type:
+		GameConfig.TileType.GRASS:
+			return {
+				"base": Color(0.2, 0.8, 0.2),
+				"border": Color(0.15, 0.6, 0.15),
+				"variation": true
+			}
+		GameConfig.TileType.WATER:
+			return {
+				"base": Color(0.2, 0.4, 0.8),
+				"border": Color(0.1, 0.3, 0.6),
+				"variation": true
+			}
+		GameConfig.TileType.STONE:
+			return {
+				"base": Color(0.5, 0.5, 0.5),
+				"border": Color(0.3, 0.3, 0.3)
+			}
+		GameConfig.TileType.TREE:
+			return {
+				"base": Color(0.1, 0.5, 0.1),
+				"border": Color(0.05, 0.3, 0.05)
+			}
+		GameConfig.TileType.WALL:
+			return {
+				"base": Color(0.3, 0.2, 0.1),
+				"border": Color(0.2, 0.1, 0.05)
+			}
+		GameConfig.TileType.BUILDING:
+			return {
+				"base": Color(0.6, 0.6, 0.6),
+				"border": Color(0.4, 0.4, 0.4)
+			}
+		GameConfig.TileType.FLOOR:
+			return {
+				"base": Color(0.7, 0.7, 0.7),
+				"border": Color(0.5, 0.5, 0.5)
+			}
+		GameConfig.TileType.DUNGEON_WALL:
+			return {
+				"base": Color(0.2, 0.2, 0.2),
+				"border": Color(0.1, 0.1, 0.1)
+			}
+		GameConfig.TileType.PATH:
+			return {
+				"base": Color(0.6, 0.5, 0.3),
+				"border": Color(0.4, 0.35, 0.2),
+				"variation": true
+			}
+		_:
+			return {"base": Color.WHITE}
+
+func _add_tile_variation(tile_rect: ColorRect, tile_type: int) -> void:
+	# Añadir pequeños rectángulos de variación para dar textura
+	var num_variations = randi() % 3  # 0-2 variaciones
+	
+	for i in range(num_variations):
+		var variation = ColorRect.new()
+		variation.name = "Variation_%d" % i
+		variation.size = Vector2(
+			randf_range(2, 6),
+			randf_range(2, 6)
+		)
+		variation.position = Vector2(
+			randf_range(0, GameConfig.TILE_SIZE - variation.size.x),
+			randf_range(0, GameConfig.TILE_SIZE - variation.size.y)
+		)
+		
+		# Color de variación ligeramente más oscuro o claro
+		var base_color = tile_rect.color
+		var brightness_offset = randf_range(-0.1, 0.1)
+		variation.color = Color(
+			clamp(base_color.r + brightness_offset, 0, 1),
+			clamp(base_color.g + brightness_offset, 0, 1),
+			clamp(base_color.b + brightness_offset, 0, 1),
+			0.5  # Semi-transparente
+		)
+		
+		tile_rect.add_child(variation)
+
+func _setup_camera() -> void:
+	# La cámara sigue al jugador
+	camera.enabled = true
+	camera.zoom = Vector2(2.5, 2.5)  # Zoom in para ver elementos más grandes
+	
+	# Centrar en el jugador si existe
+	if game_state.player:
+		camera.position = game_state.player.position
+
+func _setup_ui() -> void:
+	# Crear label de stats básico
+	var stats_label = Label.new()
+	stats_label.name = "StatsLabel"
+	stats_label.position = Vector2(10, 10)
+	stats_label.add_theme_font_size_override("font_size", 14)
+	ui_layer.add_child(stats_label)
+	
+	# Crear label de posición
+	var pos_label = Label.new()
+	pos_label.name = "PosLabel"
+	pos_label.position = Vector2(10, 40)
+	pos_label.add_theme_font_size_override("font_size", 12)
+	ui_layer.add_child(pos_label)
+	
+	# Crear label de controles
+	var controls_label = Label.new()
+	controls_label.name = "ControlsLabel"
+	controls_label.position = Vector2(10, 60)
+	controls_label.text = "Controles: WASD/Flechas para mover"
+	controls_label.add_theme_font_size_override("font_size", 12)
+	ui_layer.add_child(controls_label)
+
+func _process(_delta: float) -> void:
+	# Actualizar cámara para seguir al jugador
+	if game_state and game_state.player:
+		camera.position = game_state.player.position
+		
+		# Actualizar UI
+		_update_ui()
+
+func _update_ui() -> void:
+	if not game_state or not game_state.player:
+		return
+	
+	var stats_label = ui_layer.get_node_or_null("StatsLabel")
+	if stats_label:
+		var player = game_state.player
+		stats_label.text = "HP: %d/%d | Mana: %d/%d | Nivel: %d | Oro: %d" % [
+			player.hp, player.max_hp,
+			player.mana, player.max_mana,
+			player.level,
+			player.gold
+		]
+	
+	var pos_label = ui_layer.get_node_or_null("PosLabel")
+	if pos_label:
+		var player = game_state.player
+		pos_label.text = "Pos: (%d, %d) | Mapa: %s" % [
+			player.grid_x, player.grid_y,
+			game_state.current_map
+		]
+
+func _animate_water_tile(water_tile: ColorRect) -> void:
+	# Añadir overlay de ondas sobre el agua
+	var wave_overlay = ColorRect.new()
+	wave_overlay.name = "WaveOverlay"
+	wave_overlay.size = water_tile.size
+	wave_overlay.color = Color(0.4, 0.6, 1.0, 0.3)
+	water_tile.add_child(wave_overlay)
+	
+	# Animar el overlay con efecto de ola
+	var random_delay = randf_range(0, 2.0)
+	await get_tree().create_timer(random_delay).timeout
+	
+	var tween = create_tween()
+	tween.set_loops()  # Loop infinito
+	
+	# Animar opacidad para efecto de ola
+	tween.tween_property(wave_overlay, "color:a", 0.5, 1.5)
+	tween.tween_property(wave_overlay, "color:a", 0.1, 1.5)
+	
+	# Animar posición para efecto de movimiento
+	var original_y = wave_overlay.position.y
+	tween.parallel().tween_property(wave_overlay, "position:y", original_y - 2, 1.5)
+	tween.tween_property(wave_overlay, "position:y", original_y, 1.5)
