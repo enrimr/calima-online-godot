@@ -70,22 +70,43 @@ func _ready() -> void:
 	print("✅ Player inicializado en grid (%d, %d)" % [grid_x, grid_y])
 
 func _create_player_sprite() -> void:
-	# Obtener colores del personaje
+	# Obtener colores del personaje - primero intentar desde pending_character_data
+	var game_state = get_node_or_null("/root/GameState")
 	var tunic_color = Color(0.2, 0.5, 1.0)  # Azul por defecto
-	if appearance.has("tunic_color"):
+	var skin_color = Color(1.0, 0.87, 0.73)  # Piel clara por defecto
+	
+	# Obtener raza del personaje
+	var character_race = race
+	if game_state and not game_state.pending_character_data.is_empty():
+		character_race = game_state.pending_character_data.get("race", race)
+	
+	# Prioridad 1: Colores desde pending_character_data (del servidor)
+	if game_state and not game_state.pending_character_data.is_empty():
+		var pending = game_state.pending_character_data
+		if pending.has("tunic_color"):
+			tunic_color = pending.tunic_color
+			print("🎨 DEBUG: Túnica desde pending_character_data: %s" % tunic_color.to_html())
+		if pending.has("skin_color"):
+			skin_color = pending.skin_color
+			print("🎨 DEBUG: Piel desde pending_character_data: %s" % skin_color.to_html())
+	# Prioridad 2: Colores desde appearance local
+	elif appearance.has("tunic_color"):
 		var tunic_color_data = CharacterCustomization.get_tunic_color(appearance.tunic_color)
 		tunic_color = Color(tunic_color_data.hex)
-	
-	var skin_color = Color(1.0, 0.87, 0.73)  # Piel clara por defecto
-	if appearance.has("skin_color"):
-		var skin_color_data = CharacterCustomization.get_skin_color(appearance.skin_color)
+		var skin_color_data = CharacterCustomization.get_skin_color(appearance.skin_color if appearance.has("skin_color") else "light")
 		skin_color = Color(skin_color_data.hex)
 	
-	# Sprite cuadrado simple (como antes pero con colores)
+	# Calcular dimensiones del sprite según la raza
+	var sprite_size = _get_race_sprite_size(character_race)
+	var sprite_offset = _get_race_sprite_offset(character_race, sprite_size)
+	
+	print("🧬 DEBUG: Raza: %s, Tamaño: %v, Offset: %v" % [character_race, sprite_size, sprite_offset])
+	
+	# Sprite cuadrado simple (como antes pero con colores y tamaño según raza)
 	var sprite = ColorRect.new()
 	sprite.name = "PlayerSprite"
-	sprite.size = Vector2(GameConfig.TILE_SIZE - 4, GameConfig.TILE_SIZE - 4)
-	sprite.position = Vector2(2, 2)  # Alineado con el tile
+	sprite.size = sprite_size
+	sprite.position = sprite_offset
 	sprite.color = tunic_color  # Color de túnica
 	add_child(sprite)
 	
@@ -174,6 +195,77 @@ func _create_player_sprite() -> void:
 	add_child(particles)
 	
 	print("🎨 Character: tunic=%s, skin=%s" % [appearance.get("tunic_color", "blue"), appearance.get("skin_color", "light")])
+
+# Calcula el tamaño del sprite según la raza
+func _get_race_sprite_size(character_race) -> Vector2:
+	var base_size = GameConfig.TILE_SIZE - 4
+	
+	# Convertir a String si es necesario
+	var race_str = str(character_race) if character_race != null else "human"
+	
+	match race_str:
+		"dwarf", "2":  # dwarf o ID 2
+			# Enano: MÁS ancho y MÁS bajo (60% altura, 140% ancho) - MUY NOTORIO
+			return Vector2(base_size * 1.4, base_size * 0.6)
+		"elf", "3":  # elf o ID 3
+			# Elfo: MÁS alto y delgado (125% altura, 75% ancho) - MUY NOTORIO
+			return Vector2(base_size * 0.75, base_size * 1.25)
+		_:  # human, ID 1 o cualquier otra
+			# Humano: Tamaño normal
+			return Vector2(base_size, base_size)
+
+# Calcula el offset del sprite para centrarlo según el tamaño
+func _get_race_sprite_offset(character_race, sprite_size: Vector2) -> Vector2:
+	var base_offset = Vector2(2, 2)
+	
+	# Convertir a String si es necesario
+	var race_str = str(character_race) if character_race != null else "human"
+	
+	match race_str:
+		"dwarf", "2":  # dwarf o ID 2
+			# Enano: Centrar horizontalmente, bajar un poco verticalmente
+			return Vector2(
+				(GameConfig.TILE_SIZE - sprite_size.x) / 2,
+				GameConfig.TILE_SIZE - sprite_size.y - 2
+			)
+		"elf", "3":  # elf o ID 3
+			# Elfo: Centrar horizontalmente, un poco más arriba
+			return Vector2(
+				(GameConfig.TILE_SIZE - sprite_size.x) / 2,
+				1
+			)
+		_:  # human o ID 1
+			return base_offset
+
+# Configura los colores de apariencia del personaje después de creado
+func set_appearance_colors(tunic_color: Color, skin_color: Color) -> void:
+	var sprite = get_node_or_null("PlayerSprite")
+	if not sprite:
+		print("⚠️ PlayerSprite no encontrado")
+		return
+	
+	# Actualizar color de la túnica (sprite principal)
+	sprite.color = tunic_color
+	
+	# Actualizar sombras de la túnica
+	var tunic_shadow = sprite.get_node_or_null("TunicShadow")
+	if tunic_shadow:
+		tunic_shadow.color = tunic_color.darkened(0.4)
+	
+	var bottom_shadow = sprite.get_node_or_null("BottomShadow")
+	if bottom_shadow:
+		bottom_shadow.color = tunic_color.darkened(0.5)
+	
+	var tunic_highlight = sprite.get_node_or_null("TunicHighlight")
+	if tunic_highlight:
+		tunic_highlight.color = tunic_color.lightened(0.3)
+	
+	# Actualizar color de la piel (cabeza)
+	var head = sprite.get_node_or_null("Head")
+	if head:
+		head.color = skin_color
+	
+	print("🎨 Colores aplicados - Túnica: %s, Piel: %s" % [tunic_color.to_html(), skin_color.to_html()])
 
 func _update_direction_indicator() -> void:
 	var sprite = get_node_or_null("PlayerSprite")
