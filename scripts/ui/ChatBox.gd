@@ -382,8 +382,26 @@ func toggle_chat_focus():
 		
 	if chat_input.has_focus():
 		chat_input.release_focus()
+		_enable_game_input()
 	else:
 		chat_input.grab_focus()
+		_disable_game_input()
+
+func _disable_game_input():
+	"""Deshabilitar input del juego cuando el chat está activo"""
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state and game_state.player:
+		game_state.player.set_process_input(false)
+		game_state.player.set_physics_process(false)
+		print("[ChatBox] Input del juego deshabilitado")
+
+func _enable_game_input():
+	"""Reactivar input del juego cuando el chat se cierra"""
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state and game_state.player:
+		game_state.player.set_process_input(true)
+		game_state.player.set_physics_process(true)
+		print("[ChatBox] Input del juego reactivado")
 
 func show_chat():
 	"""Mostrar chat"""
