@@ -1,6 +1,12 @@
-[gd_scene format=3 uid="uid://b7qvxk3yh5p8r"]
+[gd_scene load_steps=3 format=3 uid="uid://b7qvxk3yh5p8r"]
 
 [ext_resource type="Script" uid="uid://tm02n1gb0uxn" path="res://scripts/core/Game.gd" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://ckmh8n3yjqx1a" path="res://scenes/ChatBox.tscn" id="2_chatbox"]
 
 [node name="Main" type="Node2D" unique_id=1267929077]
 script = ExtResource("1_game")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+layer = 100
+
+[node name="ChatBox" parent="CanvasLayer" instance=ExtResource("2_chatbox")]

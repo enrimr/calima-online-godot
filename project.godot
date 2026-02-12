@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Calima Online"
 config/description="MMORPG inspirado en Argentum Online"
-run/main_scene="res://scenes/LoginScreen.tscn"
+run/main_scene="uid://c2xvk8h3yqasr"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
 
@@ -25,6 +25,7 @@ config/icon="res://icon.svg"
 GameState="*res://scripts/core/GameState.gd"
 SessionManager="*res://scripts/core/SessionManager.gd"
 ApiClient="*res://scripts/network/ApiClient.gd"
+SocketClient="*res://scripts/network/SocketClient.gd"
 
 [display]
 

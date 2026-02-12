@@ -1,13 +1,20 @@
 extends Node
-class_name SocketClient
 
 ## Cliente de WebSocket para conexión con el servidor
 ## Portado desde calima-online-client/js/api/SocketClient.js
+## NOTA: Este script está configurado como autoload con el nombre "SocketClient"
 
 signal connected()
 signal disconnected()
 signal error(message: String)
 signal message_received(event: String, data: Dictionary)
+
+# Señales específicas de chat
+signal chat_message_received(data: Dictionary)
+signal chat_whisper_received(data: Dictionary)
+signal chat_info_received(data: Dictionary)
+signal chat_combat_received(data: Dictionary)
+signal console_message_received(data: Dictionary)
 
 # Estado de la conexión
 var is_connected: bool = false
@@ -67,6 +74,14 @@ func disconnect_from_server() -> void:
 		is_connected = false
 		print("🔌 Desconectado del servidor")
 
+# Verificar si está conectado al servidor
+func is_connected_to_server() -> bool:
+	return is_connected
+
+# Enviar mensaje al servidor (alias para compatibilidad)
+func emit_event(event: String, data: Dictionary = {}) -> void:
+	emit_message(event, data)
+
 # Enviar mensaje al servidor
 func emit_message(event: String, data: Dictionary = {}) -> void:
 	if not is_connected:
@@ -82,6 +97,10 @@ func emit_message(event: String, data: Dictionary = {}) -> void:
 	var json = JSON.stringify(message)
 	socket.send_text(json)
 	print("📤 Mensaje enviado: %s" % event)
+
+# Conectar evento (alias para registrar callback)
+func connect_event(event: String, callback: Callable) -> void:
+	on(event, callback)
 
 # Registrar callback para un evento
 func on(event: String, callback: Callable) -> void:
@@ -115,9 +134,9 @@ func _on_disconnected() -> void:
 
 func _handle_message(message: String) -> void:
 	var json = JSON.new()
-	var error = json.parse(message)
+	var parse_error = json.parse(message)
 	
-	if error != OK:
+	if parse_error != OK:
 		print("❌ Error al parsear mensaje JSON: %s" % message)
 		return
 	
@@ -141,6 +160,19 @@ func _handle_message(message: String) -> void:
 		socket_id = event_data.get("id", "")
 		print("🔑 Socket ID asignado: %s" % socket_id)
 	
+	# Emitir señales específicas de chat
+	match event:
+		"chat:message":
+			chat_message_received.emit(event_data)
+		"chat:whisper":
+			chat_whisper_received.emit(event_data)
+		"chat:info":
+			chat_info_received.emit(event_data)
+		"chat:combat":
+			chat_combat_received.emit(event_data)
+		"console:message":
+			console_message_received.emit(event_data)
+	
 	# Emitir señal general
 	message_received.emit(event, event_data)
 	
@@ -153,10 +185,22 @@ func _handle_message(message: String) -> void:
 func join_game(character_id: String) -> void:
 	emit_message("join_game", {"characterId": character_id})
 
-func send_chat_message(message: String, channel: String = "global") -> void:
-	emit_message("chat_message", {
+func send_chat_message(message: String, type: String = "global", to: String = "") -> void:
+	var data = {
 		"message": message,
-		"channel": channel
+		"type": type
+	}
+	
+	# Agregar destinatario si es mensaje privado
+	if type == "private" and not to.is_empty():
+		data["to"] = to
+	
+	emit_message("chat:message", data)
+
+func send_whisper(to: String, message: String) -> void:
+	emit_message("chat:whisper", {
+		"to": to,
+		"message": message
 	})
 
 func sync_player_position(x: int, y: int, heading: int, map: String) -> void:
