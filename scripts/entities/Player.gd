@@ -300,6 +300,10 @@ func _physics_process(delta: float) -> void:
 		handle_movement_input()
 
 func handle_movement_input() -> void:
+	# No procesar input si el chat está activo
+	if _is_chat_focused():
+		return
+	
 	# Verificar cooldown de movimiento
 	var current_time = Time.get_ticks_msec() / 1000.0
 	if current_time - last_move_time < GameConfig.PlayerConfig.MOVE_DELAY:
