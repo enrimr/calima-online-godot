@@ -566,6 +566,14 @@ func heading_to_vector() -> Vector2:
 func get_criminal_status() -> Dictionary:
 	return GameConfig.get_criminal_status(criminal_points)
 
+# Verificar si el chat tiene el foco actualmente
+func _is_chat_focused() -> bool:
+	"""Verificar si el ChatBox está activo y tiene el foco"""
+	var chat_box = get_tree().root.find_child("ChatBox", true, false)
+	if chat_box and chat_box.has_method("is_chat_focused"):
+		return chat_box.is_chat_focused()
+	return false
+
 # Mostrar mensaje sobre el jugador (burbuja de texto)
 func show_chat_bubble(text: String, duration: float = 3.0) -> void:
 	# Eliminar burbuja anterior si existe
