@@ -34,6 +34,9 @@ var online_user: Dictionary = {}
 var online_players: Dictionary = {}  # Dict de OnlinePlayer por socketId
 var synced_npcs: Dictionary = {}  # Dict de NPCs sincronizados por instanceId
 
+# Datos del personaje pendiente de aplicar al crear el jugador
+var pending_character_data: Dictionary = {}
+
 # Visibilidad de techos visitados
 var visited_buildings: Dictionary = {}  # Dict de coordenadas de edificios visitados
 

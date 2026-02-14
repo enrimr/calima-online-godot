@@ -21,6 +21,9 @@ func _ready() -> void:
 	# Crear el jugador ahora que estamos en el juego
 	game_state.create_player()
 	
+	# Aplicar datos del personaje si existen
+	_apply_character_appearance()
+	
 	# Crear nodos necesarios
 	_setup_nodes()
 	
@@ -335,6 +338,45 @@ func _add_menu_button() -> void:
 func _on_menu_button_pressed() -> void:
 	if game_menu:
 		game_menu.open_menu()
+
+func _apply_character_appearance() -> void:
+	if not game_state or not game_state.player:
+		return
+	
+	var char_data = game_state.pending_character_data
+	if char_data.is_empty():
+		return
+	
+	print("🎨 Aplicando apariencia del personaje...")
+	
+	# Aplicar datos básicos del personaje
+	if char_data.has("name"):
+		game_state.player.character_name = char_data.name
+	if char_data.has("class"):
+		game_state.player.character_class = char_data["class"]
+	if char_data.has("race"):
+		# Convertir raza a String si es necesario
+		game_state.player.race = str(char_data.race)
+	if char_data.has("level"):
+		game_state.player.level = char_data.level
+	
+	# Aplicar colores visuales si el jugador tiene un sprite visual
+	if char_data.has("tunic_color") and char_data.has("skin_color"):
+		var tunic_color = char_data.tunic_color
+		var skin_color = char_data.skin_color
+		
+		# Si el Player tiene un método para configurar colores, usarlo
+		if game_state.player.has_method("set_appearance_colors"):
+			game_state.player.set_appearance_colors(tunic_color, skin_color)
+			print("✅ Colores aplicados al jugador")
+		else:
+			# Guardar colores en el jugador para uso futuro
+			game_state.player.set_meta("tunic_color", tunic_color)
+			game_state.player.set_meta("skin_color", skin_color)
+			print("✅ Colores guardados en metadata del jugador")
+	
+	# Limpiar datos pendientes
+	game_state.pending_character_data = {}
 
 func _on_quit_to_login_requested() -> void:
 	print("🚪 Saliendo de la partida y volviendo a selección de personajes...")

@@ -846,14 +846,36 @@ func _start_game(online: bool, user: Dictionary, character: Dictionary) -> void:
 		game_state.is_online = online
 		game_state.online_user = user
 		
-		# Si hay personaje, configurar el jugador con sus datos
-		if not character.is_empty() and game_state.player:
-			game_state.player.character_name = character.name
-			game_state.player.character_class = character.get("class", "")
-			game_state.player.race = character.get("race", "")
-			game_state.player.level = character.get("level", 1)
-			if character.has("appearance"):
-				game_state.player.appearance = character.appearance
+		# Guardar datos del personaje para aplicarlos cuando se cree el jugador
+		if not character.is_empty():
+			# Convertir apariencia del servidor a formato utilizable
+			var appearance_data = character.get("appearance", {})
+			var tunic_id = appearance_data.get("body", 2)
+			var skin_id = appearance_data.get("head", 1)
+			
+			# Convertir IDs a nombres de color
+			var tunic_color_name = _get_tunic_color_from_id(tunic_id)
+			var skin_color_name = _get_skin_color_from_id(skin_id)
+			
+			# Convertir nombres a Color de Godot
+			var tunic_color = _color_name_to_godot_color(tunic_color_name, true)
+			var skin_color = _color_name_to_godot_color(skin_color_name, false)
+			
+			# Guardar datos del personaje en GameState
+			game_state.pending_character_data = {
+				"name": character.name,
+				"class": character.get("class", ""),
+				"race": character.get("race", "human"),  # Asegurar que hay raza
+				"level": character.get("level", 1),
+				"tunic_color": tunic_color,
+				"skin_color": skin_color,
+				"appearance": appearance_data
+			}
+			
+			print("🎨 Colores convertidos - Túnica: %s (#%s), Piel: %s (#%s)" % [
+				tunic_color_name, tunic_color.to_html(),
+				skin_color_name, skin_color.to_html()
+			])
 	
 	# Cargar escena del juego
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
@@ -928,15 +950,20 @@ func _load_characters_from_server() -> void:
 	if response.get("success", false) and response.has("data"):
 		characters.clear()
 		for server_char in response.data:
+			# Intentar obtener raza desde appearance primero, luego desde campo race
+			var appearance_data = server_char.get("appearance", {})
+			var character_race = appearance_data.get("race", server_char.get("race", "human"))
+			
 			var local_char = {
 				"id": server_char.get("_id", ""),
 				"name": server_char.get("name", ""),
 				"class": server_char.get("class", ""),
-				"race": server_char.get("race", "human"),
+				"race": character_race,
 				"level": server_char.get("stats", {}).get("level", 1),
-				"appearance": server_char.get("appearance", {})
+				"appearance": appearance_data
 			}
 			characters.append(local_char)
+			print("🧬 DEBUG: Personaje cargado: %s, Raza: %s" % [local_char.name, character_race])
 		
 		print("✅ Loaded %d characters from server" % characters.size())
 	else:
@@ -949,8 +976,11 @@ func _create_character_on_server() -> bool:
 	var appearance = {
 		"body": _get_tunic_color_id(creation_data.tunic_color),
 		"head": _get_skin_color_id(creation_data.skin_color),
-		"heading": 3
+		"heading": 3,
+		"race": creation_data.race  # Incluir raza en appearance
 	}
+	
+	print("🧬 DEBUG: Creando personaje con raza: %s" % creation_data.race)
 	
 	var response = await api_client.create_character(
 		creation_data.name,
@@ -996,3 +1026,30 @@ func _get_tunic_color_id(color_name: String) -> int:
 func _get_skin_color_id(color_name: String) -> int:
 	var mapping = {"light": 1, "medium": 2, "tan": 3, "dark": 4, "gray": 5, "green": 6}
 	return mapping.get(color_name, 1)
+
+# Mapeo inverso: IDs del servidor a nombres de color
+func _get_tunic_color_from_id(id: int) -> String:
+	var mapping = {1: "red", 2: "blue", 3: "green", 4: "yellow", 5: "purple",
+				   6: "orange", 7: "pink", 8: "brown", 9: "black", 10: "white"}
+	return mapping.get(id, "blue")
+
+func _get_skin_color_from_id(id: int) -> String:
+	var mapping = {1: "light", 2: "medium", 3: "tan", 4: "dark", 5: "gray", 6: "green"}
+	return mapping.get(id, "light")
+
+# Convierte nombres de color a Color de Godot
+func _color_name_to_godot_color(color_name: String, is_tunic: bool) -> Color:
+	if is_tunic:
+		# Colores de túnica
+		for color_key in CharacterCustomization.TUNIC_COLORS.keys():
+			var color_data = CharacterCustomization.TUNIC_COLORS[color_key]
+			if color_data.id == color_name:
+				return Color(color_data.hex)
+		return Color(CharacterCustomization.TUNIC_COLORS.BLUE.hex)
+	else:
+		# Colores de piel
+		for color_key in CharacterCustomization.SKIN_COLORS.keys():
+			var color_data = CharacterCustomization.SKIN_COLORS[color_key]
+			if color_data.id == color_name:
+				return Color(color_data.hex)
+		return Color(CharacterCustomization.SKIN_COLORS.LIGHT.hex)
