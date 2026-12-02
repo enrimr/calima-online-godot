@@ -21,7 +21,8 @@ const COLORS = {
 	"console": Color(0.67, 0.67, 0.67),  # Gris
 	"error": Color(1.0, 0.0, 0.0),       # Rojo brillante
 	"warning": Color(1.0, 0.65, 0.0),    # Naranja
-	"success": Color(0.0, 1.0, 0.0)      # Verde
+	"success": Color(0.0, 1.0, 0.0),     # Verde
+	"local": Color(0.6, 1.0, 0.6)        # Verde claro (mensajes del mapa)
 }
 
 # Estado del chat
@@ -33,6 +34,8 @@ var is_visible_chat = true
 
 # Referencia al SocketClient
 var socket_client = null
+# MultiplayerManager (lo asigna Game.gd en modo online) para resolver nombres -> socketId
+var multiplayer_manager = null
 
 # Señales
 signal message_sent(message: String)
@@ -62,16 +65,14 @@ func _ready():
 	print("[ChatBox] Sistema de chat inicializado")
 
 func _connect_socket_events():
-	"""Conectar eventos del socket client"""
+	"""Conectar eventos del socket client (contrato del servidor: evento único chat_message)"""
 	if socket_client:
-		# Eventos de chat
-		socket_client.connect_event("chat:message", _on_chat_message_received)
-		socket_client.connect_event("chat:whisper", _on_whisper_received)
-		socket_client.connect_event("chat:info", _on_info_message_received)
-		socket_client.connect_event("chat:combat", _on_combat_message_received)
-		socket_client.connect_event("console:message", _on_console_message_received)
-		
+		socket_client.connect_event("chat_message", _on_chat_message_received)
 		print("[ChatBox] Eventos de socket conectados")
+
+func _exit_tree():
+	if socket_client:
+		socket_client.off_target(self)
 
 func _on_chat_input_gui_input(event: InputEvent):
 	"""Manejar input especial en el campo de chat"""
@@ -168,6 +169,12 @@ func _parse_command(text: String):
 		"online", "jugadores":
 			_request_online_players()
 		
+		"m", "mapa", "local":
+			if args.is_empty():
+				add_message("Sistema", "Uso: /m <mensaje>", "error")
+			else:
+				_send_chat(args, "local")
+		
 		"ping":
 			add_message("Sistema", "Pong!", "info")
 		
@@ -211,6 +218,7 @@ func _show_help():
 	=== COMANDOS DE CHAT ===
 	/w <usuario> <mensaje> - Enviar mensaje privado (susurro)
 	/r <mensaje> - Responder al último susurro
+	/m <mensaje> - Hablar solo a los jugadores de tu mapa
 	/clear - Limpiar el chat
 	/online - Ver jugadores conectados
 	/help - Mostrar esta ayuda
@@ -231,69 +239,68 @@ func _clear_chat():
 	add_message("Sistema", "Chat limpiado.", "info")
 
 func _request_online_players():
-	"""Solicitar lista de jugadores online"""
-	if socket_client and socket_client.is_connected_to_server():
-		socket_client.emit_event("players:list")
-		add_message("Sistema", "Solicitando lista de jugadores...", "info")
-	else:
+	"""Listar jugadores online en el mapa actual (datos sincronizados por MultiplayerManager)"""
+	var game_state = get_node_or_null("/root/GameState")
+	if not socket_client or not socket_client.is_connected_to_server() or not game_state:
 		add_message("Sistema", "No estás conectado al servidor.", "error")
+		return
+	var names: Array = []
+	for op in game_state.online_players.values():
+		if is_instance_valid(op):
+			names.append(op.username)
+	if names.is_empty():
+		add_message("Sistema", "No hay otros jugadores en tu mapa.", "info")
+	else:
+		add_message("Sistema", "Jugadores en el mapa (%d): %s" % [names.size(), ", ".join(names)], "info")
 
 func _send_global_message(message: String):
 	"""Enviar mensaje global"""
+	_send_chat(message, "global")
+
+func _send_chat(message: String, type: String):
 	if socket_client and socket_client.is_connected_to_server():
-		socket_client.emit_event("chat:message", {"message": message})
-		# El mensaje se mostrará cuando el servidor lo envíe de vuelta
+		socket_client.send_chat_message(message, type)
+		# El mensaje se mostrará cuando el servidor lo reenvíe (broadcast incluye al emisor)
 	else:
 		add_message("Sistema", "No estás conectado al servidor.", "error")
 
 func _send_whisper(to: String, message: String):
-	"""Enviar susurro/mensaje privado"""
-	if socket_client and socket_client.is_connected_to_server():
-		socket_client.emit_event("chat:whisper", {"to": to, "message": message})
-		# Mostrar mensaje enviado localmente
-		add_message("Tú → " + to, message, "whisper_sent")
-		whisper_sent.emit(to, message)
-	else:
+	"""Enviar susurro/mensaje privado (el servidor requiere targetSocketId)"""
+	if not socket_client or not socket_client.is_connected_to_server():
 		add_message("Sistema", "No estás conectado al servidor.", "error")
+		return
+	var target_id = ""
+	if multiplayer_manager:
+		target_id = multiplayer_manager.find_socket_id_by_name(to)
+	if target_id.is_empty():
+		add_message("Sistema", "El jugador '%s' no está en tu mapa." % to, "error")
+		return
+	socket_client.send_chat_message(message, "private", target_id)
+	whisper_sent.emit(to, message)
 
 # ===== RECEPCIÓN DE MENSAJES =====
 
 func _on_chat_message_received(data: Dictionary):
-	"""Recibir mensaje global del chat"""
-	var from = data.get("from", "Desconocido")
-	var message = data.get("message", "")
-	add_message(from, message, "global")
-
-func _on_whisper_received(data: Dictionary):
-	"""Recibir susurro"""
-	var from = data.get("from", "Desconocido")
-	var message = data.get("message", "")
-	last_whisper_from = from
-	add_message(from + " →", message, "whisper_received")
-	
-	# Reproducir sonido de notificación
-	_play_notification_sound()
-
-func _on_info_message_received(data: Dictionary):
-	"""Recibir mensaje de información"""
-	var message = data.get("message", "")
-	var type = data.get("type", "info")
-	add_message("Info", message, type)
-
-func _on_combat_message_received(data: Dictionary):
-	"""Recibir mensaje de combate"""
-	var message = data.get("message", "")
-	add_message("Combate", message, "combat")
-
-func _on_console_message_received(data: Dictionary):
-	"""Recibir mensaje de consola"""
-	var message = data.get("message", "")
-	var color_hex = data.get("color", "#AAAAAA")
-	
-	# Convertir hex a Color si es necesario
-	var color = Color.html(color_hex) if color_hex.begins_with("#") else COLORS["console"]
-	
-	add_message("Sistema", message, "console", color)
+	"""Recibir chat_message del servidor: {socketId, username, message, type}"""
+	var from = str(data.get("username", "Desconocido"))
+	var message = str(data.get("message", ""))
+	var type = str(data.get("type", "global"))
+	match type:
+		"private":
+			var is_mine = socket_client and socket_client.is_my_socket_id(str(data.get("socketId", "")))
+			if is_mine:
+				# En el eco al remitente, el servidor pone el destinatario en "username"
+				add_message("Tú → " + from, message, "whisper_sent")
+			else:
+				last_whisper_from = from
+				add_message(from + " →", message, "whisper_received")
+				_play_notification_sound()
+		"system":
+			add_message("Sistema", message, "warning")
+		"local":
+			add_message(from, message, "local")
+		_:
+			add_message(from, message, "global")
 
 # ===== GESTIÓN DE MENSAJES =====
 

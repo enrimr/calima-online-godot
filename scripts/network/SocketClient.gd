@@ -1,231 +1,290 @@
 extends Node
 
-## Cliente de WebSocket para conexión con el servidor
+## Cliente Socket.IO v4 (Engine.IO v4 sobre WebSocket) para Godot.
 ## Portado desde calima-online-client/js/api/SocketClient.js
+## Habla el mismo protocolo que el cliente web (socket.io-client), así que
+## usa los mismos handlers del servidor (join_game, player_move, chat_message...).
 ## NOTA: Este script está configurado como autoload con el nombre "SocketClient"
 
 signal connected()
 signal disconnected()
 signal error(message: String)
-signal message_received(event: String, data: Dictionary)
+signal message_received(event: String, data: Variant)
 
-# Señales específicas de chat
-signal chat_message_received(data: Dictionary)
-signal chat_whisper_received(data: Dictionary)
-signal chat_info_received(data: Dictionary)
-signal chat_combat_received(data: Dictionary)
-signal console_message_received(data: Dictionary)
+# Tipos de paquete Engine.IO
+const EIO_OPEN := "0"
+const EIO_CLOSE := "1"
+const EIO_PING := "2"
+const EIO_PONG := "3"
+const EIO_MESSAGE := "4"
+# Tipos de paquete Socket.IO (van tras el "4" de Engine.IO)
+const SIO_CONNECT := "0"
+const SIO_DISCONNECT := "1"
+const SIO_EVENT := "2"
+const SIO_CONNECT_ERROR := "4"
 
-# Estado de la conexión
-var is_connected: bool = false
+const MAX_RECONNECT_ATTEMPTS := 5
+const RECONNECT_DELAY := 1.0
+
+# URL base del servidor (mismo host/puerto que la API, sin /api)
+var server_url: String = "http://localhost:3000"
 var socket: WebSocketPeer = null
-var server_url: String = "ws://localhost:3001"
 var socket_id: String = ""
 
-# Cola de mensajes pendientes
+var _auth_token: String = ""
+var _ws_open: bool = false       # WebSocket abierto (transporte)
+var _sio_connected: bool = false # Handshake Socket.IO completado
+var _manual_close: bool = false
+var _reconnect_attempts: int = 0
+var _reconnect_timer: float = -1.0
+
+# Cola de mensajes pendientes (se envían al conectar)
 var pending_messages: Array = []
 
-# Callbacks registrados
+# Callbacks registrados: event -> Array[Callable]
 var event_callbacks: Dictionary = {}
 
 func _ready() -> void:
-	# Crear instancia del WebSocket
 	socket = WebSocketPeer.new()
-	print("✅ SocketClient inicializado")
+	print("✅ SocketClient (Socket.IO) inicializado")
 
-func _process(_delta: float) -> void:
-	if socket:
-		socket.poll()
-		
-		var state = socket.get_ready_state()
-		
-		if state == WebSocketPeer.STATE_OPEN:
-			if not is_connected:
-				is_connected = true
-				_on_connected()
-			
-			# Procesar mensajes recibidos
-			while socket.get_available_packet_count():
-				var packet = socket.get_packet()
-				var message = packet.get_string_from_utf8()
-				_handle_message(message)
-		
-		elif state == WebSocketPeer.STATE_CLOSED:
-			if is_connected:
-				is_connected = false
-				_on_disconnected()
+func _process(delta: float) -> void:
+	if _reconnect_timer >= 0.0:
+		_reconnect_timer -= delta
+		if _reconnect_timer < 0.0:
+			_open_socket()
+		return
 
-# Conectar al servidor
-func connect_to_server(url: String = "") -> void:
+	if not socket:
+		return
+
+	socket.poll()
+	var state = socket.get_ready_state()
+
+	if state == WebSocketPeer.STATE_OPEN:
+		_ws_open = true
+		while socket.get_available_packet_count() > 0:
+			_handle_packet(socket.get_packet().get_string_from_utf8())
+	elif state == WebSocketPeer.STATE_CLOSED and _ws_open:
+		_ws_open = false
+		_handle_transport_closed()
+
+# ==================== CONEXIÓN ====================
+
+## Conecta al servidor. `url` es la URL base http(s) del servidor (sin /api).
+func connect_to_server(url: String = "", token: String = "") -> void:
 	if url != "":
 		server_url = url
-	
-	print("🔌 Conectando a servidor: %s" % server_url)
-	
-	var err = socket.connect_to_url(server_url)
+	if token != "":
+		_auth_token = token
+	_manual_close = false
+	_reconnect_attempts = 0
+	_open_socket()
+
+func _open_socket() -> void:
+	_reconnect_timer = -1.0
+	if socket.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+		socket.close()
+	socket = WebSocketPeer.new()
+	var ws_url = build_ws_url(server_url)
+	print("🔌 Conectando a Socket.IO: %s" % ws_url)
+	var err = socket.connect_to_url(ws_url)
 	if err != OK:
 		print("❌ Error al conectar: %d" % err)
 		error.emit("Error al conectar al servidor")
+		_schedule_reconnect()
 
-# Desconectar del servidor
+## Convierte http(s)://host[:port][/api] en ws(s)://host[:port]/socket.io/?EIO=4&transport=websocket
+static func build_ws_url(base: String) -> String:
+	var url = base.strip_edges()
+	if url.ends_with("/"):
+		url = url.substr(0, url.length() - 1)
+	if url.ends_with("/api"):
+		url = url.substr(0, url.length() - 4)
+	if url.begins_with("https://"):
+		url = "wss://" + url.substr(8)
+	elif url.begins_with("http://"):
+		url = "ws://" + url.substr(7)
+	elif not (url.begins_with("ws://") or url.begins_with("wss://")):
+		url = "ws://" + url
+	return url + "/socket.io/?EIO=4&transport=websocket"
+
 func disconnect_from_server() -> void:
-	if socket:
+	_manual_close = true
+	_reconnect_timer = -1.0
+	if socket and _ws_open:
+		if _sio_connected:
+			socket.send_text(EIO_MESSAGE + SIO_DISCONNECT)
 		socket.close()
-		is_connected = false
+	var was_connected = _sio_connected
+	_ws_open = false
+	_sio_connected = false
+	socket_id = ""
+	pending_messages.clear()
+	if was_connected:
 		print("🔌 Desconectado del servidor")
+		disconnected.emit()
 
-# Verificar si está conectado al servidor
 func is_connected_to_server() -> bool:
-	return is_connected
+	return _sio_connected
 
-# Enviar mensaje al servidor (alias para compatibilidad)
-func emit_event(event: String, data: Dictionary = {}) -> void:
-	emit_message(event, data)
-
-# Enviar mensaje al servidor
-func emit_message(event: String, data: Dictionary = {}) -> void:
-	if not is_connected:
-		print("⚠️ No conectado, mensaje pendiente: %s" % event)
-		pending_messages.append({"event": event, "data": data})
-		return
-	
-	var message = {
-		"event": event,
-		"data": data
-	}
-	
-	var json = JSON.stringify(message)
-	socket.send_text(json)
-	print("📤 Mensaje enviado: %s" % event)
-
-# Conectar evento (alias para registrar callback)
-func connect_event(event: String, callback: Callable) -> void:
-	on(event, callback)
-
-# Registrar callback para un evento
-func on(event: String, callback: Callable) -> void:
-	if not event_callbacks.has(event):
-		event_callbacks[event] = []
-	
-	event_callbacks[event].append(callback)
-	print("📝 Callback registrado para evento: %s" % event)
-
-# Obtener el socket ID
 func get_socket_id() -> String:
 	return socket_id
 
-# Verificar si un socketId es el propio
 func is_my_socket_id(id: String) -> bool:
 	return id == socket_id
 
-# Manejadores internos
-func _on_connected() -> void:
-	print("✅ Conectado al servidor")
-	connected.emit()
-	
-	# Enviar mensajes pendientes
-	for msg in pending_messages:
-		emit_message(msg["event"], msg["data"])
-	pending_messages.clear()
+func _handle_transport_closed() -> void:
+	var was_connected = _sio_connected
+	_sio_connected = false
+	socket_id = ""
+	if was_connected:
+		print("❌ Desconectado del servidor")
+		disconnected.emit()
+	if not _manual_close:
+		_schedule_reconnect()
 
-func _on_disconnected() -> void:
-	print("❌ Desconectado del servidor")
-	disconnected.emit()
+func _schedule_reconnect() -> void:
+	if _manual_close or _reconnect_attempts >= MAX_RECONNECT_ATTEMPTS:
+		if not _manual_close:
+			error.emit("No se pudo conectar al servidor")
+		return
+	_reconnect_attempts += 1
+	_reconnect_timer = RECONNECT_DELAY * _reconnect_attempts
+	print("🔄 Reintentando conexión (%d/%d)..." % [_reconnect_attempts, MAX_RECONNECT_ATTEMPTS])
 
-func _handle_message(message: String) -> void:
-	var json = JSON.new()
-	var parse_error = json.parse(message)
-	
-	if parse_error != OK:
-		print("❌ Error al parsear mensaje JSON: %s" % message)
-		return
-	
-	var data = json.data
-	
-	if not data is Dictionary:
-		print("⚠️ Mensaje no es un diccionario: %s" % message)
-		return
-	
-	var event = data.get("event", "")
-	var event_data = data.get("data", {})
-	
-	if event == "":
-		print("⚠️ Mensaje sin evento: %s" % message)
-		return
-	
-	print("📥 Mensaje recibido: %s" % event)
-	
-	# Evento especial: asignación de socketId
-	if event == "socket_id":
-		socket_id = event_data.get("id", "")
-		print("🔑 Socket ID asignado: %s" % socket_id)
-	
-	# Emitir señales específicas de chat
-	match event:
-		"chat:message":
-			chat_message_received.emit(event_data)
-		"chat:whisper":
-			chat_whisper_received.emit(event_data)
-		"chat:info":
-			chat_info_received.emit(event_data)
-		"chat:combat":
-			chat_combat_received.emit(event_data)
-		"console:message":
-			console_message_received.emit(event_data)
-	
-	# Emitir señal general
-	message_received.emit(event, event_data)
-	
-	# Ejecutar callbacks registrados
-	if event_callbacks.has(event):
-		for callback in event_callbacks[event]:
-			callback.call(event_data)
+# ==================== PROTOCOLO ====================
 
-# Funciones específicas del juego (convenientes)
+func _handle_packet(packet: String) -> void:
+	if packet.is_empty():
+		return
+	var eio_type = packet[0]
+	var payload = packet.substr(1)
+
+	match eio_type:
+		EIO_OPEN:
+			# Handshake Engine.IO recibido: conectar al namespace "/" con auth
+			var auth = {}
+			if not _auth_token.is_empty():
+				auth["token"] = _auth_token
+			socket.send_text(EIO_MESSAGE + SIO_CONNECT + JSON.stringify(auth))
+		EIO_PING:
+			socket.send_text(EIO_PONG)
+		EIO_CLOSE:
+			socket.close()
+		EIO_MESSAGE:
+			_handle_sio_packet(payload)
+
+func _handle_sio_packet(payload: String) -> void:
+	if payload.is_empty():
+		return
+	var sio_type = payload[0]
+	var body = payload.substr(1)
+	# Saltar namespace ("/ns,") y ack id numérico si existen
+	if body.begins_with("/"):
+		var comma = body.find(",")
+		body = body.substr(comma + 1) if comma >= 0 else ""
+	while not body.is_empty() and body[0] >= "0" and body[0] <= "9":
+		body = body.substr(1)
+
+	match sio_type:
+		SIO_CONNECT:
+			var info = JSON.parse_string(body) if not body.is_empty() else {}
+			socket_id = info.get("sid", "") if info is Dictionary else ""
+			_sio_connected = true
+			_reconnect_attempts = 0
+			print("✅ Conectado al servidor (socketId: %s)" % socket_id)
+			connected.emit()
+			for msg in pending_messages:
+				emit_message(msg["event"], msg["data"])
+			pending_messages.clear()
+		SIO_CONNECT_ERROR:
+			var info = JSON.parse_string(body)
+			var msg = info.get("message", "Error de conexión") if info is Dictionary else "Error de conexión"
+			print("❌ Error de conexión Socket.IO: %s" % msg)
+			_manual_close = true  # Error de auth: no reintentar
+			error.emit(msg)
+			socket.close()
+		SIO_DISCONNECT:
+			_manual_close = true
+			socket.close()
+		SIO_EVENT:
+			var arr = JSON.parse_string(body)
+			if not (arr is Array) or arr.is_empty():
+				print("⚠️ Paquete de evento inválido: %s" % body.substr(0, 100))
+				return
+			var event_name: String = str(arr[0])
+			var data = arr[1] if arr.size() > 1 else {}
+			_dispatch(event_name, data)
+
+func _dispatch(event_name: String, data: Variant) -> void:
+	if event_name == "error" and data is Dictionary:
+		error.emit(data.get("message", "Error del servidor"))
+	message_received.emit(event_name, data)
+	if event_callbacks.has(event_name):
+		for callback in event_callbacks[event_name].duplicate():
+			if callback.is_valid():
+				callback.call(data)
+
+## Codifica un evento como paquete Socket.IO: 42["event",data]
+static func encode_event(event_name: String, data: Variant) -> String:
+	return EIO_MESSAGE + SIO_EVENT + JSON.stringify([event_name, data])
+
+# ==================== API PÚBLICA ====================
+
+func emit_event(event_name: String, data: Dictionary = {}) -> void:
+	emit_message(event_name, data)
+
+func emit_message(event_name: String, data: Dictionary = {}) -> void:
+	if not _sio_connected:
+		pending_messages.append({"event": event_name, "data": data})
+		return
+	socket.send_text(encode_event(event_name, data))
+
+func connect_event(event_name: String, callback: Callable) -> void:
+	on(event_name, callback)
+
+func on(event_name: String, callback: Callable) -> void:
+	if not event_callbacks.has(event_name):
+		event_callbacks[event_name] = []
+	event_callbacks[event_name].append(callback)
+
+func off(event_name: String, callback: Callable) -> void:
+	if event_callbacks.has(event_name):
+		event_callbacks[event_name].erase(callback)
+
+## Elimina todos los callbacks cuyo objeto destino sea `target` (al salir de escena)
+func off_target(target: Object) -> void:
+	for event_name in event_callbacks.keys():
+		var kept: Array = []
+		for cb in event_callbacks[event_name]:
+			if cb.is_valid() and cb.get_object() != target:
+				kept.append(cb)
+		event_callbacks[event_name] = kept
+
+# ==================== EVENTOS DEL JUEGO (mismo contrato que el front web) ====================
+
 func join_game(character_id: String) -> void:
 	emit_message("join_game", {"characterId": character_id})
 
-func send_chat_message(message: String, type: String = "global", to: String = "") -> void:
-	var data = {
-		"message": message,
-		"type": type
-	}
-	
-	# Agregar destinatario si es mensaje privado
-	if type == "private" and not to.is_empty():
-		data["to"] = to
-	
-	emit_message("chat:message", data)
+## type: global | local | private (private requiere target_socket_id)
+func send_chat_message(message: String, type: String = "global", target_socket_id: String = "") -> void:
+	var data = {"message": message, "type": type}
+	if type == "private" and not target_socket_id.is_empty():
+		data["targetSocketId"] = target_socket_id
+	emit_message("chat_message", data)
 
-func send_whisper(to: String, message: String) -> void:
-	emit_message("chat:whisper", {
-		"to": to,
-		"message": message
-	})
-
-func sync_player_position(x: int, y: int, heading: int, map: String) -> void:
-	emit_message("player_move", {
-		"position": {
-			"x": x,
-			"y": y,
-			"heading": heading,
-			"map": map
-		}
-	})
+func sync_player_position(x: int, y: int, map: String = "") -> void:
+	var data = {"x": x, "y": y}
+	if not map.is_empty():
+		data["map"] = map
+	emit_message("player_move", data)
 
 func attack_player(target_socket_id: String) -> void:
-	emit_message("attack_player", {
-		"targetSocketId": target_socket_id
-	})
+	emit_message("player_attack", {"targetSocketId": target_socket_id})
 
 func attack_npc(npc_instance_id: String) -> void:
-	emit_message("attack_npc", {
-		"instanceId": npc_instance_id
-	})
+	emit_message("attack_npc", {"instanceId": npc_instance_id})
 
-func change_map(new_map: String, x: int, y: int) -> void:
-	emit_message("change_map", {
-		"map": new_map,
-		"x": x,
-		"y": y
-	})
+func resurrect() -> void:
+	emit_message("player_resurrect", {})

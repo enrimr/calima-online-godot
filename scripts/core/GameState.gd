@@ -129,7 +129,7 @@ func check_online_player_collision(x: int, y: int) -> bool:
 		return false
 	
 	for online_player in online_players.values():
-		if online_player.grid_x == x and online_player.grid_y == y:
+		if is_instance_valid(online_player) and online_player.grid_x == x and online_player.grid_y == y:
 			return true
 	return false
 
@@ -148,14 +148,14 @@ func get_npc_at(x: int, y: int) -> Node:
 	return null
 
 # Función auxiliar para obtener jugador online en posición
-func get_online_player_at(x: int, y: int) -> Dictionary:
+func get_online_player_at(x: int, y: int) -> Node:
 	if not is_online:
-		return {}
+		return null
 	
 	for online_player in online_players.values():
-		if online_player.grid_x == x and online_player.grid_y == y:
+		if is_instance_valid(online_player) and online_player.grid_x == x and online_player.grid_y == y:
 			return online_player
-	return {}
+	return null
 
 func _ready() -> void:
 	# NO crear el jugador aquí - se creará cuando se entre al juego

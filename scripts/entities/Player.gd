@@ -56,6 +56,7 @@ signal gold_changed(new_gold: int)
 signal level_up(new_level: int)
 signal died()
 signal resurrected()
+signal moved(x: int, y: int)
 
 func _ready() -> void:
 	# Configurar el nodo
@@ -383,7 +384,15 @@ func try_move(dx: int, dy: int) -> bool:
 	is_moving = true
 	tween.finished.connect(func(): is_moving = false)
 	
+	moved.emit(grid_x, grid_y)
 	return true
+
+## Coloca al jugador en una casilla sin animación (posición autoritativa del servidor)
+func set_grid_position(x: int, y: int) -> void:
+	grid_x = x
+	grid_y = y
+	position = Vector2(x * GameConfig.TILE_SIZE, y * GameConfig.TILE_SIZE)
+	is_moving = false
 
 func _emit_walk_particles() -> void:
 	var particles = get_node_or_null("WalkParticles")

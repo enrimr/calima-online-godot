@@ -8,6 +8,8 @@ extends Node2D
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
 @onready var game_menu: CanvasLayer
+var multiplayer_manager: MultiplayerManager = null
+var _online_character_id: String = ""
 
 func _ready() -> void:
 	print("🎮 Inicializando Calima Online...")
@@ -20,6 +22,9 @@ func _ready() -> void:
 	
 	# Crear el jugador ahora que estamos en el juego
 	game_state.create_player()
+	
+	# Guardar el id del personaje antes de consumir pending_character_data
+	_online_character_id = str(game_state.pending_character_data.get("id", ""))
 	
 	# Aplicar datos del personaje si existen
 	_apply_character_appearance()
@@ -41,6 +46,10 @@ func _ready() -> void:
 	
 	# Crear menú del juego
 	_setup_game_menu()
+	
+	# Modo online: conectar por Socket.IO y sincronizar jugadores
+	if game_state.is_online:
+		_setup_multiplayer()
 	
 	print("✅ Juego inicializado correctamente")
 
@@ -296,17 +305,19 @@ func _on_chat_message_sent(text: String) -> void:
 		# llama a add_message() antes de emitir la señal
 		pass
 	
-	# Si está en modo online, enviar al servidor via WebSocket
-	if game_state and game_state.is_online:
-		# Cargar SocketClient (ya existe en scripts/network/)
-		var socket_client_script = load("res://scripts/network/SocketClient.gd")
-		if socket_client_script:
-			# Por ahora, preparado para cuando SocketClient esté como autoload
-			print("🌐 Online mode: would send via SocketClient")
-			print("   Message: %s" % text)
-			print("   TODO: Configure SocketClient as autoload to enable multiplayer chat")
-		else:
-			print("⚠️ SocketClient script not found")
+	# En modo online, ChatBox ya envía el mensaje al servidor (evento chat_message)
+
+func _setup_multiplayer() -> void:
+	multiplayer_manager = MultiplayerManager.new()
+	multiplayer_manager.name = "MultiplayerManager"
+	add_child(multiplayer_manager)
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if chat_box:
+		multiplayer_manager.system_message.connect(
+			func(text: String, type: String): chat_box.add_message("Sistema", text, type))
+		chat_box.multiplayer_manager = multiplayer_manager
+	multiplayer_manager.setup(self, _online_character_id)
+	print("🌐 Multijugador inicializado")
 
 func _setup_game_menu() -> void:
 	# Cargar script del menú
@@ -384,6 +395,11 @@ func _on_quit_to_login_requested() -> void:
 	# NO limpiar la sesión guardada - el usuario puede volver a entrar
 	# NO resetear el game_state completamente - solo limpiar el jugador y entidades
 	
+	# Cerrar la sesión online (el servidor guarda la posición al desconectar)
+	var socket_client = get_node_or_null("/root/SocketClient")
+	if socket_client and game_state and game_state.is_online:
+		socket_client.disconnect_from_server()
+	
 	# Eliminar el jugador del juego
 	if game_state and game_state.player:
 		game_state.player.queue_free()
@@ -401,6 +417,9 @@ func _on_quit_to_login_requested() -> void:
 				npc.queue_free()
 		game_state.npcs.clear()
 		
+		for op in game_state.online_players.values():
+			if is_instance_valid(op):
+				op.queue_free()
 		game_state.online_players.clear()
 		game_state.synced_npcs.clear()
 	
