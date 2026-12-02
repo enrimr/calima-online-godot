@@ -52,17 +52,22 @@ calima-online-steam/
   - Señales para UI
 
 ### Red
-- [x] **SocketClient.gd** - Cliente WebSocket
-  - Conexión con el servidor
-  - Sistema de eventos y callbacks
-  - Funciones específicas del juego (chat, movimiento, combate)
+- [x] **SocketClient.gd** - Socket.IO v4 client (Engine.IO over `WebSocketPeer`)
+  - Same protocol and server endpoint as the web client (`/socket.io/`, JWT in `auth.token`)
+  - Ping/pong heartbeat, automatic reconnection, event callbacks
+  - Game helpers: `join_game`, `player_move`, `chat_message`, `player_attack`, `attack_npc`, `player_resurrect`
+- [x] **MultiplayerManager.gd** - Online session (port of `MultiplayerManager.js`)
+  - `join_game` → server start position/stats, remote players
+  - Movement sync, `movement_rejected` correction, `player_joined/moved/left`, `map_changed`
+  - `player_state_changed`, `stats_update`, `level_up`, `force_disconnect`
+- [x] **OnlinePlayer.gd** - Remote players (name, level, HP bar, faction colour, chat bubbles)
+- [x] **ChatBox.gd** - Global (`text`), map (`/m`), private (`/w name msg`, `/r`), `/online`
 
 ## 🚧 Pendiente de Portar
 
 ### Entidades
 - [ ] **Enemy.gd** - Enemigos del juego
 - [ ] **NPC.gd** - NPCs interactivos
-- [ ] **OnlinePlayer.gd** - Jugadores online
 
 ### Sistemas
 - [ ] **Combat.gd** - Sistema de combate PvE/PvP
@@ -91,8 +96,8 @@ calima-online-steam/
 
 ### Compatibilidad con el Servidor Actual
 El cliente Godot mantiene compatibilidad total con el servidor Node.js existente:
-- Protocolo WebSocket idéntico
-- Mensajes JSON compatibles
+- Socket.IO protocol (same events as the web client, no extra port/bridge needed)
+- Compatible JSON payloads
 - Misma lógica de juego
 
 ### Arquitectura del Cliente Original
@@ -177,8 +182,13 @@ Si ya tienes Godot en el PATH:
    ```
 
 2. **Configurar Servidor**
-   - El servidor debe estar ejecutándose en `localhost:3001`
-   - O configurar la URL en `SocketClient.gd`
+   - The server must be running at `localhost:3000` (REST API + Socket.IO on the same port)
+   - Or change `base_url` in `scripts/network/ApiClient.gd`; the socket URL is derived from it
+
+3. **Tests (headless)**
+   ```bash
+   godot --headless --path . --script res://tests/test_socket_protocol.gd
+   ```
 
 3. **Ejecutar el Juego**
    - Presionar F5 en Godot Editor

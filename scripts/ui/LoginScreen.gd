@@ -829,7 +829,7 @@ func _play_with_character(index: int) -> void:
 		return
 	
 	var character = characters[index]
-	var character_id = character.get("id", "")
+	var character_id = str(character.get("id", character.get("_id", "")))
 	
 	print("🎮 Playing with character: %s" % character.name)
 	
@@ -869,7 +869,8 @@ func _start_game(online: bool, user: Dictionary, character: Dictionary) -> void:
 				"level": character.get("level", 1),
 				"tunic_color": tunic_color,
 				"skin_color": skin_color,
-				"appearance": appearance_data
+				"appearance": appearance_data,
+				"id": str(character.get("id", character.get("_id", "")))
 			}
 			
 			print("🎨 Colores convertidos - Túnica: %s (#%s), Piel: %s (#%s)" % [
