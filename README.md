@@ -311,3 +311,20 @@ Para contribuir al port de Godot:
 - **Cliente Web**: [calima-online-client](../calima-online-client/)
 - **Servidor**: [calima-online-server](../calima-online-server/)
 - **Argentum Online**: Juego original de inspiración
+## Server maps
+
+`data/maps/*.json` is a copy of `calima-online-server/src/data/maps/`. The client renders these maps,
+uses the same walkability rules as the server's `MapManager.isWalkable`, and handles portals and
+edge transitions (`adjacentMaps`) like the web client. Keep both folders in sync when maps change.
+
+## Mobile controls
+
+On touch devices (mobile export, mobile browsers, or `-- --touch` on desktop) a virtual joystick
+(movement) plus attack ⚔ and chat 💬 buttons are shown. They drive the regular InputMap actions.
+
+## Tests
+
+```
+godot --headless --path . --script res://tests/test_socket_protocol.gd
+godot --headless --path . --script res://tests/test_world_maps.gd
+```

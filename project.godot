@@ -32,6 +32,8 @@ SocketClient="*res://scripts/network/SocketClient.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=832
 window/stretch/mode="viewport"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
 
 [input]
 

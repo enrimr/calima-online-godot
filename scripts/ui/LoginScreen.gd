@@ -390,26 +390,26 @@ func _create_character_creation_panel(parent: VBoxContainer) -> void:
 	
 	# Título
 	var title = Label.new()
-	title.text = "Create Character"
+	title.text = "Crear personaje"
 	title.add_theme_font_size_override("font_size", 24)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 	
 	# Nombre
 	var name_label = Label.new()
-	name_label.text = "Character Name:"
+	name_label.text = "Nombre del personaje:"
 	vbox.add_child(name_label)
 	
 	var name_input = LineEdit.new()
 	name_input.name = "NameInput"
-	name_input.placeholder_text = "3-20 characters"
+	name_input.placeholder_text = "3-20 caracteres"
 	name_input.max_length = 20
 	name_input.text_changed.connect(func(new_text): creation_data.name = new_text)
 	vbox.add_child(name_input)
 	
 	# Vista previa
 	var preview_label = Label.new()
-	preview_label.text = "Preview:"
+	preview_label.text = "Vista previa:"
 	vbox.add_child(preview_label)
 	
 	var preview = ColorRect.new()
@@ -432,19 +432,26 @@ func _create_character_creation_panel(parent: VBoxContainer) -> void:
 	vbox.add_child(buttons_hbox)
 	
 	var back_button = Button.new()
-	back_button.text = "← Back"
+	back_button.text = "← Volver"
 	back_button.pressed.connect(func(): show_screen(Screen.CHARACTERS))
 	buttons_hbox.add_child(back_button)
 	
+	var error_label = Label.new()
+	error_label.name = "CreateCharacterError"
+	error_label.visible = false
+	error_label.add_theme_color_override("font_color", Color(1, 0.4, 0.4))
+	vbox.add_child(error_label)
+	vbox.move_child(error_label, buttons_hbox.get_index())
+	
 	var create_button = Button.new()
 	create_button.name = "CreateButton"
-	create_button.text = "Create Character"
+	create_button.text = "Crear personaje"
 	create_button.pressed.connect(_on_create_character_pressed)
 	buttons_hbox.add_child(create_button)
 
 func _add_class_selection(parent: VBoxContainer) -> void:
 	var label = Label.new()
-	label.text = "Class/Profession:"
+	label.text = "Profesión:"
 	parent.add_child(label)
 	
 	var grid = GridContainer.new()
@@ -465,7 +472,7 @@ func _add_class_selection(parent: VBoxContainer) -> void:
 
 func _add_race_selection(parent: VBoxContainer) -> void:
 	var label = Label.new()
-	label.text = "Race:"
+	label.text = "Raza:"
 	parent.add_child(label)
 	
 	var grid = GridContainer.new()
@@ -795,22 +802,24 @@ func _reset_creation_data() -> void:
 	}
 
 func _on_create_character_pressed() -> void:
-	# Validar
-	if creation_data.name.is_empty():
-		print("❌ Name required")
+	# Validar (mismos mensajes que el front web)
+	var validation_error := ""
+	var char_name: String = creation_data.name.strip_edges()
+	creation_data.name = char_name
+	if char_name.length() < 3 or char_name.length() > 20:
+		validation_error = "El nombre debe tener entre 3 y 20 caracteres"
+	elif creation_data.class.is_empty():
+		validation_error = "Debes seleccionar una profesión"
+	elif creation_data.race.is_empty():
+		validation_error = "Debes seleccionar una raza"
+	elif creation_data.tunic_color.is_empty():
+		validation_error = "Debes seleccionar un color de túnica"
+	elif creation_data.skin_color.is_empty():
+		validation_error = "Debes seleccionar un color de piel"
+	if validation_error != "":
+		_show_creation_error(validation_error)
 		return
-	if creation_data.class.is_empty():
-		print("❌ Class required")
-		return
-	if creation_data.race.is_empty():
-		print("❌ Race required")
-		return
-	if creation_data.tunic_color.is_empty():
-		print("❌ Tunic color required")
-		return
-	if creation_data.skin_color.is_empty():
-		print("❌ Skin color required")
-		return
+	_show_creation_error("")
 	
 	print("🎨 Creating character: %s" % creation_data.name)
 	
@@ -822,7 +831,7 @@ func _on_create_character_pressed() -> void:
 		await _load_characters_from_server()
 		show_screen(Screen.CHARACTERS)
 	else:
-		print("❌ Failed to create character on server")
+		_show_creation_error(_last_creation_error if _last_creation_error != "" else "No se pudo crear el personaje")
 
 func _play_with_character(index: int) -> void:
 	if index < 0 or index >= characters.size():
@@ -953,7 +962,7 @@ func _load_characters_from_server() -> void:
 		for server_char in response.data:
 			# Intentar obtener raza desde appearance primero, luego desde campo race
 			var appearance_data = server_char.get("appearance", {})
-			var character_race = appearance_data.get("race", server_char.get("race", "human"))
+			var character_race = CharacterCustomization.race_from_server(appearance_data.get("race", server_char.get("race", 1)))
 			
 			var local_char = {
 				"id": server_char.get("_id", ""),
@@ -970,6 +979,14 @@ func _load_characters_from_server() -> void:
 	else:
 		print("⚠️ Failed to load characters from server")
 
+var _last_creation_error: String = ""
+
+func _show_creation_error(text: String) -> void:
+	var label: Label = find_child("CreateCharacterError", true, false)
+	if label:
+		label.text = text
+		label.visible = text != ""
+
 func _create_character_on_server() -> bool:
 	var api_client = get_node("/root/ApiClient")
 	
@@ -978,14 +995,21 @@ func _create_character_on_server() -> bool:
 		"body": _get_tunic_color_id(creation_data.tunic_color),
 		"head": _get_skin_color_id(creation_data.skin_color),
 		"heading": 3,
-		"race": creation_data.race  # Incluir raza en appearance
+		"race": CharacterCustomization.race_to_server(creation_data.race)  # El servidor guarda la raza como número (1-3)
 	}
 	
 	print("🧬 DEBUG: Creando personaje con raza: %s" % creation_data.race)
 	
+	# Comprobar nombre libre antes de crear (igual que el front web)
+	var name_check = await api_client.check_name_availability(creation_data.name.uri_encode())
+	var available = name_check.get("available", name_check.get("data", {}).get("available", true) if name_check.get("data") is Dictionary else true)
+	if name_check.get("success", false) and available == false:
+		_last_creation_error = "El nombre ya está en uso"
+		return false
+	
 	var response = await api_client.create_character(
 		creation_data.name,
-		creation_data.class,
+		CharacterCustomization.class_to_server(creation_data.class),
 		appearance
 	)
 	
@@ -993,7 +1017,8 @@ func _create_character_on_server() -> bool:
 		print("✅ Character created on server")
 		return true
 	else:
-		print("❌ Failed to create character: %s" % response.get("message", "Unknown error"))
+		_last_creation_error = str(response.get("message", "Error desconocido"))
+		print("❌ Failed to create character: %s" % _last_creation_error)
 		return false
 
 func _delete_character_from_server(character_id: String) -> bool:

@@ -280,11 +280,14 @@ func sync_player_position(x: int, y: int, map: String = "") -> void:
 		data["map"] = map
 	emit_message("player_move", data)
 
-func attack_player(target_socket_id: String) -> void:
-	emit_message("player_attack", {"targetSocketId": target_socket_id})
+## El servidor lee position.x/position.y sin comprobar: hay que enviarlos siempre
+func attack_player(target_socket_id: String, x: int = 0, y: int = 0, weapon_type: String = "melee") -> void:
+	emit_message("player_attack", {"targetSocketId": target_socket_id, "weaponType": weapon_type,
+		"position": {"x": x, "y": y}})
 
-func attack_npc(npc_instance_id: String) -> void:
-	emit_message("attack_npc", {"instanceId": npc_instance_id})
+func attack_npc(npc_instance_id: String, x: int = 0, y: int = 0, weapon_type: String = "melee") -> void:
+	emit_message("attack_npc", {"instanceId": npc_instance_id, "weaponType": weapon_type,
+		"position": {"x": x, "y": y}})
 
 func resurrect() -> void:
 	emit_message("player_resurrect", {})
