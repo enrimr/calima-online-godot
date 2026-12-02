@@ -57,6 +57,8 @@ signal level_up(new_level: int)
 signal died()
 signal resurrected()
 signal moved(x: int, y: int)
+## Se intentó salir por el borde del mapa (para transiciones a mapas adyacentes)
+signal map_edge_reached(dx: int, dy: int)
 
 func _ready() -> void:
 	# Configurar el nodo
@@ -208,7 +210,7 @@ func _get_race_sprite_size(character_race) -> Vector2:
 		"dwarf", "2":  # dwarf o ID 2
 			# Enano: MÁS ancho y MÁS bajo (60% altura, 140% ancho) - MUY NOTORIO
 			return Vector2(base_size * 1.4, base_size * 0.6)
-		"elf", "3":  # elf o ID 3
+		"elf", "creature", "3":  # elf o ID 3
 			# Elfo: MÁS alto y delgado (125% altura, 75% ancho) - MUY NOTORIO
 			return Vector2(base_size * 0.75, base_size * 1.25)
 		_:  # human, ID 1 o cualquier otra
@@ -229,7 +231,7 @@ func _get_race_sprite_offset(character_race, sprite_size: Vector2) -> Vector2:
 				(GameConfig.TILE_SIZE - sprite_size.x) / 2,
 				GameConfig.TILE_SIZE - sprite_size.y - 2
 			)
-		"elf", "3":  # elf o ID 3
+		"elf", "creature", "3":  # elf o ID 3
 			# Elfo: Centrar horizontalmente, un poco más arriba
 			return Vector2(
 				(GameConfig.TILE_SIZE - sprite_size.x) / 2,
@@ -337,6 +339,12 @@ func try_move(dx: int, dy: int) -> bool:
 	# Obtener GameState
 	var game_state = get_node("/root/GameState")
 	if not game_state:
+		return false
+	
+	# Fuera de los límites: posible transición a un mapa adyacente
+	var base: Array = game_state.map
+	if not base.is_empty() and (new_y < 0 or new_y >= base.size() or new_x < 0 or new_x >= base[0].size()):
+		map_edge_reached.emit(dx, dy)
 		return false
 	
 	# Verificar si la posición es válida

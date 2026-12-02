@@ -6,7 +6,7 @@ extends Node
 
 # Referencias a nodos del juego
 var player: Player = null
-var current_map: String = "field"
+var current_map: String = "newbie_city"
 
 # Datos del mapa actual
 var map: Array = []  # Array 2D de tiles
@@ -14,6 +14,7 @@ var roof_layer: Array = []
 var door_layer: Array = []
 var window_layer: Array = []
 var prop_layer: Array = []
+var map_layers: Dictionary = {}  # Datos completos del mapa (portales, adyacentes...) de WorldMaps.build_layers
 
 # Entidades del mundo
 var enemies: Array = []  # Array de Enemy
@@ -84,7 +85,7 @@ func reset_game_state() -> void:
 	visited_buildings.clear()
 	
 	# Resetear mapa actual
-	current_map = "field"
+	current_map = "newbie_city"
 	
 	# Resetear meditación
 	is_meditating = false
@@ -94,20 +95,12 @@ func reset_game_state() -> void:
 
 # Función auxiliar para verificar si un tile es caminable
 func is_walkable(x: int, y: int) -> bool:
-	# Verificar límites
-	if x < 0 or x >= GameConfig.MAP_WIDTH or y < 0 or y >= GameConfig.MAP_HEIGHT:
+	# Mapas del servidor: mismas reglas que MapManager.isWalkable
+	if not map_layers.is_empty():
+		return WorldMaps.is_walkable(map_layers, x, y)
+	if map.is_empty() or y < 0 or y >= map.size() or x < 0 or x >= map[y].size():
 		return false
-	
-	# Verificar si el mapa está inicializado
-	if map.is_empty() or y >= map.size() or x >= map[y].size():
-		return false
-	
-	var tile = map[y][x]
-	
-	# Tiles caminables: GRASS (0), FLOOR (6), PATH (8)
-	return tile == GameConfig.TileType.GRASS or \
-		   tile == GameConfig.TileType.FLOOR or \
-		   tile == GameConfig.TileType.PATH
+	return WorldMaps.WALKABLE_BASE.has(int(map[y][x]))
 
 # Función auxiliar para verificar colisión con enemigos
 func check_enemy_collision(x: int, y: int) -> bool:

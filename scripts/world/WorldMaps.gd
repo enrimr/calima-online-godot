@@ -1,0 +1,195 @@
+extends RefCounted
+class_name WorldMaps
+
+## Mapas del mundo compartidos con el servidor.
+## Los JSON de res://data/maps/ son copia de calima-online-server/src/data/maps/
+## (misma fuente que usa el MapManager del servidor para validar movimientos).
+## Las reglas de colisión replican MapManager.isWalkable para que el servidor
+## no rechace movimientos que el cliente da por buenos.
+
+const MAPS_DIR := "res://data/maps"
+const DEFAULT_MAP := "newbie_city"
+
+# Igual que MapManager.WALKABLE_TILES / BLOCKED_TILES en el servidor
+# Igual que isTileWalkable() del front web (TileTypes.js)
+const WALKABLE_BASE := [0, 6, 8, 9, 11, 14, 17, 19, 20, 21, 28, 31, 32, 38]
+const BLOCKED_PROPS := [2, 3, 22, 23, 26, 27, 29, 24, 36, 37]
+
+static var _cache: Dictionary = {}
+
+## Devuelve los datos crudos del mapa (o {} si no existe)
+static func get_map(map_id: String) -> Dictionary:
+	if _cache.has(map_id):
+		return _cache[map_id]
+	var path := "%s/%s.json" % [MAPS_DIR, map_id]
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		push_warning("Mapa inválido: %s" % path)
+		return {}
+	_cache[map_id] = parsed
+	return parsed
+
+static func has_map(map_id: String) -> bool:
+	return not get_map(map_id).is_empty()
+
+static func list_maps() -> Array:
+	var ids: Array = []
+	var dir := DirAccess.open(MAPS_DIR)
+	if dir:
+		for f in dir.get_files():
+			# En exportaciones web los ficheros pueden aparecer con sufijo .remap/.import
+			if f.ends_with(".json"):
+				ids.append(f.get_basename())
+	ids.sort()
+	return ids
+
+## Convierte los datos del servidor al formato que usa GameState
+## (enteros, capas con tamaño uniforme)
+static func build_layers(map_id: String) -> Dictionary:
+	var data := get_map(map_id)
+	if data.is_empty():
+		return {}
+	var layers: Dictionary = data.get("layers", {})
+	var base := _to_int_grid(layers.get("base", []))
+	if base.is_empty():
+		return {}
+	var h := base.size()
+	var w: int = base[0].size()
+	return {
+		"map": base,
+		"roof_layer": _to_int_grid(layers.get("roofs", []), w, h),
+		"door_layer": _to_int_grid(layers.get("doors", []), w, h),
+		"window_layer": _to_int_grid(layers.get("windows", []), w, h),
+		"prop_layer": _to_int_grid(layers.get("props", data.get("props", [])), w, h),
+		"portals": data.get("portals", []),
+		"adjacent_maps": data.get("adjacentMaps", {}),
+		"spawn": data.get("playerSpawn", {"x": GameConfig.PlayerConfig.STARTING_X, "y": GameConfig.PlayerConfig.STARTING_Y}),
+		"name": str(data.get("name", map_id)),
+		"type": str(data.get("type", "field")),
+		"safe_zone": bool(data.get("safeZone", false)),
+	}
+
+static func _to_int_grid(src: Variant, w: int = -1, h: int = -1) -> Array:
+	var grid: Array = []
+	var rows: Array = src if src is Array else []
+	var height := h if h >= 0 else rows.size()
+	for y in range(height):
+		var row: Array = rows[y] if y < rows.size() and rows[y] is Array else []
+		var width := w if w >= 0 else row.size()
+		var out: Array = []
+		out.resize(width)
+		for x in range(width):
+			out[x] = int(row[x]) if x < row.size() and row[x] != null else 0
+		grid.append(out)
+	return grid
+
+## Regla de colisión idéntica a MapManager.isWalkable (servidor)
+static func is_walkable(layers: Dictionary, x: int, y: int) -> bool:
+	var base: Array = layers.get("map", [])
+	if y < 0 or y >= base.size() or x < 0 or x >= base[y].size():
+		return false
+	if not WALKABLE_BASE.has(int(base[y][x])):
+		return false
+	var props: Array = layers.get("prop_layer", [])
+	if y < props.size() and x < props[y].size() and BLOCKED_PROPS.has(int(props[y][x])):
+		return false
+	var doors: Array = layers.get("door_layer", [])
+	if y < doors.size() and x < doors[y].size() and int(doors[y][x]) > 0:
+		return false
+	return true
+
+static func get_portal_at(layers: Dictionary, x: int, y: int) -> Dictionary:
+	for p in layers.get("portals", []):
+		if p is Dictionary and int(p.get("x", -1)) == x and int(p.get("y", -1)) == y:
+			return p
+	return {}
+
+## Transición por borde (equivale a checkMapEdgeTransition del front web).
+## Devuelve {} si no hay mapa adyacente en esa dirección.
+static func get_edge_transition(layers: Dictionary, x: int, y: int, dx: int, dy: int) -> Dictionary:
+	var base: Array = layers.get("map", [])
+	if base.is_empty():
+		return {}
+	var h := base.size()
+	var w: int = base[0].size()
+	var adj: Dictionary = layers.get("adjacent_maps", {})
+	var dir := ""
+	if dy < 0 and y <= 0:
+		dir = "north"
+	elif dy > 0 and y >= h - 1:
+		dir = "south"
+	elif dx > 0 and x >= w - 1:
+		dir = "east"
+	elif dx < 0 and x <= 0:
+		dir = "west"
+	if dir == "" or not adj.get(dir):
+		return {}
+	var target := str(adj[dir])
+	var tx := x
+	var ty := y
+	match dir:
+		"north": ty = h - 2
+		"south": ty = 1
+		"east": tx = 1
+		"west": tx = w - 2
+	return {"targetMap": target, "targetX": tx, "targetY": ty, "direction": dir}
+
+## Busca la casilla caminable más cercana a (x, y) (para no aparecer dentro de un muro)
+static func find_walkable_near(layers: Dictionary, x: int, y: int, max_radius: int = 8) -> Vector2i:
+	if is_walkable(layers, x, y):
+		return Vector2i(x, y)
+	for r in range(1, max_radius + 1):
+		for oy in range(-r, r + 1):
+			for ox in range(-r, r + 1):
+				if abs(ox) != r and abs(oy) != r:
+					continue
+				if is_walkable(layers, x + ox, y + oy):
+					return Vector2i(x + ox, y + oy)
+	return Vector2i(x, y)
+
+## Paleta de colores por tipo de tile (TileTypes.js del front web)
+static func tile_color(tile: int) -> Color:
+	match tile:
+		0: return Color("3f8f3a")   # GRASS
+		1: return Color("2f5fb5")   # WATER
+		2: return Color("7a7a7a")   # STONE
+		3: return Color("1f5d1f")   # TREE
+		4: return Color("5a4632")   # WALL / borde de montaña
+		5: return Color("8a8a8a")   # BUILDING
+		6: return Color("b8a586")   # FLOOR
+		7: return Color("2d2d2d")   # DUNGEON_WALL
+		8: return Color("a68a5b")   # PATH
+		9, 17: return Color("8b5a2b")  # puertas abiertas
+		10: return Color("4a3b2a")  # WALL_INTERIOR
+		11: return Color("c9b18a")  # FLOOR_INTERIOR
+		12: return Color("9c3b2f")  # ROOF
+		13, 19: return Color("8fc7e8")  # ventanas
+		14: return Color("6b5a45")  # DOOR_SHADOW
+		15: return Color("a39276")  # FACADE
+		16, 18: return Color("5c3a1a")  # puertas cerradas
+		20: return Color("e3cf8f")  # SAND
+		21: return Color("d6bd73")  # DUNE
+		22: return Color("6d6259")  # MOUNTAIN
+		23: return Color("6f6f6f")  # ROCK
+		24: return Color("2b2626")  # VOLCANIC_ROCK
+		25: return Color("e2561d")  # LAVA
+		26: return Color("3b8f3b")  # PALM_TREE
+		27: return Color("4f7f2f")  # CACTUS
+		28: return Color("e8d7b5")  # SEASHELL
+		29: return Color("5a1f12")  # VOLCANO
+		30: return Color("1b1724")  # OBSIDIAN
+		31: return Color("8d8a86")  # ASH
+		32: return Color("cfc8b8")  # PUMICE
+		33: return Color("b9d3dc")  # GEYSER
+		34: return Color("5b4a32")  # DEAD_TREE
+		35: return Color("e07a8a")  # CORAL
+		36: return Color("7d7468")  # RUINS_WALL
+		37: return Color("a8a091")  # COLUMN
+		38: return Color("8b6a3e")  # BRIDGE
+		_: return Color("ff00ff")
+
+## Tiles que se dibujan como "objeto" encima del suelo (árboles, rocas...)
+static func is_obstacle_decoration(tile: int) -> bool:
+	return tile in [2, 3, 22, 23, 24, 26, 27, 34, 36, 37]

@@ -18,11 +18,11 @@ const RACES = {
 		"icon": "🧔",
 		"description": "Resistentes y expertos en minería"
 	},
-	"ELF": {
-		"id": "elf",
-		"name": "Elfo",
-		"icon": "🧝",
-		"description": "Ágiles y sabios, maestros de la magia"
+	"CREATURE": {
+		"id": "creature",
+		"name": "Criatura",
+		"icon": "👹",
+		"description": "Seres extraños, ágiles y sabios en la magia"
 	}
 }
 
@@ -136,3 +136,34 @@ static func get_character_class(id: String) -> Dictionary:
 		if char_class.id == id:
 			return char_class
 	return CLASSES.WARRIOR  # Default
+
+
+# ==================== MAPEO CON EL SERVIDOR ====================
+# El servidor guarda la raza como número (1=humano, 2=enano, 3=criatura) y
+# el front web envía las clases en español: usamos el mismo contrato.
+
+const RACE_SERVER_IDS = {"human": 1, "dwarf": 2, "creature": 3, "elf": 3}
+const CLASS_SERVER_IDS = {
+	"warrior": "guerrero", "mage": "mago", "archer": "arquero", "cleric": "clerigo",
+	"assassin": "asesino", "paladin": "paladin", "bard": "bardo", "thief": "ladron",
+	"bandit": "bandido", "hunter": "cazador", "druid": "druida", "worker": "trabajador",
+	"pirate": "pirata"
+}
+
+static func race_to_server(race_id: String) -> int:
+	return RACE_SERVER_IDS.get(race_id, 1)
+
+static func race_from_server(value) -> String:
+	match str(value):
+		"2", "dwarf": return "dwarf"
+		"3", "creature", "elf": return "creature"
+		_: return "human"
+
+static func class_to_server(class_id: String) -> String:
+	return CLASS_SERVER_IDS.get(class_id, class_id)
+
+static func class_from_server(value: String) -> String:
+	for k in CLASS_SERVER_IDS:
+		if CLASS_SERVER_IDS[k] == value:
+			return k
+	return value

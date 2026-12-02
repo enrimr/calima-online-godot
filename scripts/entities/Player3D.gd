@@ -192,7 +192,7 @@ func _get_race_proportions(character_race: String) -> Dictionary:
 				"width": 1.3,    # Más ancho
 				"head_size": 1.1 # Cabeza proporcionalmente más grande
 			}
-		"elf", "3":
+		"elf", "creature", "3":
 			return {
 				"height": 1.2,   # Más alto
 				"width": 0.8,    # Más delgado

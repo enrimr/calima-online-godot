@@ -4,7 +4,9 @@ extends Node2D
 ## Portado desde calima-online-client/js/core/Game.js
 
 @onready var game_state  # No tipar explícitamente (es autoload)
-@onready var tile_map: TileMap
+var map_renderer: MapRenderer
+var mobile_controls: Control = null
+var _transitioning := false
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
 @onready var game_menu: CanvasLayer
@@ -47,6 +49,9 @@ func _ready() -> void:
 	# Crear menú del juego
 	_setup_game_menu()
 	
+	# Controles táctiles (móvil / tablet / navegador móvil)
+	_setup_mobile_controls()
+	
 	# Modo online: conectar por Socket.IO y sincronizar jugadores
 	if game_state.is_online:
 		_setup_multiplayer()
@@ -54,13 +59,10 @@ func _ready() -> void:
 	print("✅ Juego inicializado correctamente")
 
 func _setup_nodes() -> void:
-	# Crear TileMap para renderizar el mapa
-	tile_map = TileMap.new()
-	tile_map.name = "TileMap"
-	add_child(tile_map)
-	
-	# Configurar el TileSet (lo crearemos después)
-	_setup_tileset()
+	# Renderizador de los mapas del servidor (un solo nodo, dibujado con _draw)
+	map_renderer = MapRenderer.new()
+	map_renderer.name = "MapRenderer"
+	add_child(map_renderer)
 	
 	# Crear cámara
 	camera = Camera2D.new()
@@ -72,149 +74,90 @@ func _setup_nodes() -> void:
 	ui_layer.name = "UI"
 	add_child(ui_layer)
 
-func _setup_tileset() -> void:
-	# Por ahora, crear un tileset básico con colores
-	var tile_set = TileSet.new()
-	tile_map.tile_set = tile_set
-	
-	# TODO: Aquí se configurarían los tiles con texturas reales
-	# Por ahora dejamos el tileset vacío y renderizaremos con ColorRect
-
 func _generate_initial_map() -> void:
-	print("🗺️ Generando mapa inicial...")
-	
-	# Generar mapa usando MapGenerator
-	var map_data = MapGenerator.generate_map(game_state.current_map)
-	
-	# Asignar al game_state
-	game_state.map = map_data.map
-	game_state.roof_layer = map_data.roof_layer
-	game_state.door_layer = map_data.door_layer
-	game_state.window_layer = map_data.window_layer
-	game_state.prop_layer = map_data.prop_layer
-	
-	# Renderizar el mapa
-	_render_map()
-	
-	print("✅ Mapa cargado: %dx%d" % [game_state.map.size(), game_state.map[0].size()])
+	var map_id: String = game_state.current_map
+	if not WorldMaps.has_map(map_id):
+		map_id = WorldMaps.DEFAULT_MAP
+	var spawn_at_default: bool = not game_state.is_online
+	load_map(map_id, -1, -1, spawn_at_default)
+	if game_state.player:
+		game_state.player.moved.connect(_on_player_moved)
+		game_state.player.map_edge_reached.connect(_on_map_edge_reached)
 
-func _render_map() -> void:
-	# Limpiar renderizado anterior
-	for child in get_children():
-		if child.name.begins_with("Tile_"):
-			child.queue_free()
-	
-	# Renderizar cada tile como un ColorRect con bordes
-	for y in range(game_state.map.size()):
-		for x in range(game_state.map[y].size()):
-			var tile_type = game_state.map[y][x]
-			var tile_colors = _get_tile_colors(tile_type)
-			
-			# Tile base
-			var rect = ColorRect.new()
-			rect.name = "Tile_%d_%d" % [x, y]
-			rect.position = Vector2(x * GameConfig.TILE_SIZE, y * GameConfig.TILE_SIZE)
-			rect.size = Vector2(GameConfig.TILE_SIZE, GameConfig.TILE_SIZE)
-			rect.color = tile_colors.base
-			add_child(rect)
-			
-			# Añadir borde/detalle si existe
-			if tile_colors.has("border"):
-				var border = ColorRect.new()
-				border.name = "Border"
-				border.size = Vector2(GameConfig.TILE_SIZE - 2, GameConfig.TILE_SIZE - 2)
-				border.position = Vector2(1, 1)
-				border.color = tile_colors.border
-				rect.add_child(border)
-			
-			# Añadir efecto de variación para dar textura
-			if tile_colors.has("variation"):
-				_add_tile_variation(rect, tile_type)
-			
-			# Añadir animación de agua
-			if tile_type == GameConfig.TileType.WATER:
-				_animate_water_tile(rect)
+## Carga un mapa del servidor (res://data/maps) y coloca al jugador.
+## x/y < 0 => usar playerSpawn del mapa si use_spawn, o mantener posición.
+func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false) -> bool:
+	var layers := WorldMaps.build_layers(map_id)
+	if layers.is_empty():
+		push_warning("Mapa no disponible en el cliente: %s" % map_id)
+		return false
+	game_state.current_map = map_id
+	game_state.map_layers = layers
+	game_state.map = layers.map
+	game_state.roof_layer = layers.roof_layer
+	game_state.door_layer = layers.door_layer
+	game_state.window_layer = layers.window_layer
+	game_state.prop_layer = layers.prop_layer
+	map_renderer.set_layers(layers)
+	_update_camera_limits()
 
-func _get_tile_colors(tile_type: int) -> Dictionary:
-	match tile_type:
-		GameConfig.TileType.GRASS:
-			return {
-				"base": Color(0.2, 0.8, 0.2),
-				"border": Color(0.15, 0.6, 0.15),
-				"variation": true
-			}
-		GameConfig.TileType.WATER:
-			return {
-				"base": Color(0.2, 0.4, 0.8),
-				"border": Color(0.1, 0.3, 0.6),
-				"variation": true
-			}
-		GameConfig.TileType.STONE:
-			return {
-				"base": Color(0.5, 0.5, 0.5),
-				"border": Color(0.3, 0.3, 0.3)
-			}
-		GameConfig.TileType.TREE:
-			return {
-				"base": Color(0.1, 0.5, 0.1),
-				"border": Color(0.05, 0.3, 0.05)
-			}
-		GameConfig.TileType.WALL:
-			return {
-				"base": Color(0.3, 0.2, 0.1),
-				"border": Color(0.2, 0.1, 0.05)
-			}
-		GameConfig.TileType.BUILDING:
-			return {
-				"base": Color(0.6, 0.6, 0.6),
-				"border": Color(0.4, 0.4, 0.4)
-			}
-		GameConfig.TileType.FLOOR:
-			return {
-				"base": Color(0.7, 0.7, 0.7),
-				"border": Color(0.5, 0.5, 0.5)
-			}
-		GameConfig.TileType.DUNGEON_WALL:
-			return {
-				"base": Color(0.2, 0.2, 0.2),
-				"border": Color(0.1, 0.1, 0.1)
-			}
-		GameConfig.TileType.PATH:
-			return {
-				"base": Color(0.6, 0.5, 0.3),
-				"border": Color(0.4, 0.35, 0.2),
-				"variation": true
-			}
-		_:
-			return {"base": Color.WHITE}
+	var player = game_state.player
+	if player:
+		if x < 0 or y < 0:
+			if use_spawn:
+				x = int(layers.spawn.get("x", GameConfig.PlayerConfig.STARTING_X))
+				y = int(layers.spawn.get("y", GameConfig.PlayerConfig.STARTING_Y))
+			else:
+				x = player.grid_x
+				y = player.grid_y
+		var pos := WorldMaps.find_walkable_near(layers, x, y)
+		player.set_grid_position(pos.x, pos.y)
+		if camera:
+			camera.position = player.position
+			camera.reset_smoothing()
+	print("🗺️ Mapa cargado: %s (%s) %dx%d" % [map_id, layers.name, layers.map[0].size(), layers.map.size()])
+	return true
 
-func _add_tile_variation(tile_rect: ColorRect, tile_type: int) -> void:
-	# Añadir pequeños rectángulos de variación para dar textura
-	var num_variations = randi() % 3  # 0-2 variaciones
-	
-	for i in range(num_variations):
-		var variation = ColorRect.new()
-		variation.name = "Variation_%d" % i
-		variation.size = Vector2(
-			randf_range(2, 6),
-			randf_range(2, 6)
-		)
-		variation.position = Vector2(
-			randf_range(0, GameConfig.TILE_SIZE - variation.size.x),
-			randf_range(0, GameConfig.TILE_SIZE - variation.size.y)
-		)
-		
-		# Color de variación ligeramente más oscuro o claro
-		var base_color = tile_rect.color
-		var brightness_offset = randf_range(-0.1, 0.1)
-		variation.color = Color(
-			clamp(base_color.r + brightness_offset, 0, 1),
-			clamp(base_color.g + brightness_offset, 0, 1),
-			clamp(base_color.b + brightness_offset, 0, 1),
-			0.5  # Semi-transparente
-		)
-		
-		tile_rect.add_child(variation)
+## Cambia de mapa (portal o borde) y lo notifica al servidor como hace el front web
+func change_map(target_map: String, tx: int, ty: int) -> void:
+	if _transitioning or target_map == game_state.current_map and tx < 0:
+		return
+	if not WorldMaps.has_map(target_map):
+		_system_message("🚧 %s aún no está disponible." % target_map, "warning")
+		return
+	_transitioning = true
+	if load_map(target_map, tx, ty):
+		_system_message("🗺️ Has llegado a %s" % game_state.map_layers.name, "info")
+		var socket_client = get_node_or_null("/root/SocketClient")
+		if game_state.is_online and socket_client and socket_client.is_connected_to_server():
+			socket_client.sync_player_position(game_state.player.grid_x, game_state.player.grid_y, target_map)
+	_transitioning = false
+
+func _on_player_moved(x: int, y: int) -> void:
+	var portal := WorldMaps.get_portal_at(game_state.map_layers, x, y)
+	if not portal.is_empty():
+		# Diferido: primero se sincroniza el paso al portal en el mapa actual
+		change_map.call_deferred(str(portal.get("targetMap", "")),
+			int(portal.get("targetX", -1)), int(portal.get("targetY", -1)))
+
+func _on_map_edge_reached(dx: int, dy: int) -> void:
+	var p = game_state.player
+	var t := WorldMaps.get_edge_transition(game_state.map_layers, p.grid_x, p.grid_y, dx, dy)
+	if not t.is_empty():
+		change_map(t.targetMap, t.targetX, t.targetY)
+
+func _system_message(text: String, type: String = "info") -> void:
+	var chat_box = ui_layer.get_node_or_null("ChatBox") if ui_layer else null
+	if chat_box:
+		chat_box.add_message("Sistema", text, type)
+
+func _update_camera_limits() -> void:
+	if not camera or game_state.map.is_empty():
+		return
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = game_state.map[0].size() * GameConfig.TILE_SIZE
+	camera.limit_bottom = game_state.map.size() * GameConfig.TILE_SIZE
 
 func _setup_camera() -> void:
 	# La cámara sigue al jugador
@@ -244,7 +187,7 @@ func _setup_ui() -> void:
 	var controls_label = Label.new()
 	controls_label.name = "ControlsLabel"
 	controls_label.position = Vector2(10, 60)
-	controls_label.text = "Controles: WASD/Flechas para mover"
+	controls_label.text = "Controles: WASD/Flechas para mover · Espacio atacar · Enter chat"
 	controls_label.add_theme_font_size_override("font_size", 12)
 	ui_layer.add_child(controls_label)
 
@@ -280,8 +223,8 @@ func _update_ui() -> void:
 
 func _setup_chat() -> void:
 	# Cargar script de chat
-	var chat_script = load("res://scripts/ui/ChatBox.gd")
-	var chat = chat_script.new()
+	# Instanciar la escena (ChatBox.gd necesita sus nodos hijos: lista, input, botón)
+	var chat = load("res://scenes/ChatBox.tscn").instantiate()
 	chat.name = "ChatBox"
 	
 	# Conectar señal para enviar mensajes al servidor
@@ -316,6 +259,10 @@ func _setup_multiplayer() -> void:
 		multiplayer_manager.system_message.connect(
 			func(text: String, type: String): chat_box.add_message("Sistema", text, type))
 		chat_box.multiplayer_manager = multiplayer_manager
+	# El servidor manda el mapa/posición guardados: recargar ese mapa
+	multiplayer_manager.game_joined.connect(func(_data):
+		if not load_map(game_state.current_map):
+			_system_message("🚧 El mapa %s no está disponible en este cliente." % game_state.current_map, "warning"))
 	multiplayer_manager.setup(self, _online_character_id)
 	print("🌐 Multijugador inicializado")
 
@@ -426,26 +373,52 @@ func _on_quit_to_login_requested() -> void:
 	# Volver a la pantalla de login (que detectará sesión y mostrará personajes)
 	get_tree().change_scene_to_file("res://scenes/LoginScreen.tscn")
 
-func _animate_water_tile(water_tile: ColorRect) -> void:
-	# Añadir overlay de ondas sobre el agua
-	var wave_overlay = ColorRect.new()
-	wave_overlay.name = "WaveOverlay"
-	wave_overlay.size = water_tile.size
-	wave_overlay.color = Color(0.4, 0.6, 1.0, 0.3)
-	water_tile.add_child(wave_overlay)
-	
-	# Animar el overlay con efecto de ola
-	var random_delay = randf_range(0, 2.0)
-	await get_tree().create_timer(random_delay).timeout
-	
-	var tween = create_tween()
-	tween.set_loops()  # Loop infinito
-	
-	# Animar opacidad para efecto de ola
-	tween.tween_property(wave_overlay, "color:a", 0.5, 1.5)
-	tween.tween_property(wave_overlay, "color:a", 0.1, 1.5)
-	
-	# Animar posición para efecto de movimiento
-	var original_y = wave_overlay.position.y
-	tween.parallel().tween_property(wave_overlay, "position:y", original_y - 2, 1.5)
-	tween.tween_property(wave_overlay, "position:y", original_y, 1.5)
+func _setup_mobile_controls() -> void:
+	if not MobileControls.should_show():
+		return
+	mobile_controls = MobileControls.new()
+	mobile_controls.name = "MobileControls"
+	mobile_controls.chat_requested.connect(_on_mobile_chat_requested)
+	ui_layer.add_child(mobile_controls)
+	var controls_label = ui_layer.get_node_or_null("ControlsLabel")
+	if controls_label:
+		controls_label.visible = false
+	print("📱 Controles táctiles activados")
+
+func _on_mobile_chat_requested() -> void:
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if chat_box:
+		chat_box.show_chat()
+		chat_box.toggle_chat_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("attack"):
+		_attack_in_front()
+
+## Ataque cuerpo a cuerpo a la casilla de enfrente (jugadores online y NPCs del servidor)
+func _attack_in_front() -> void:
+	var player = game_state.player if game_state else null
+	if not player or not player.is_alive:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - player.last_attack_time < GameConfig.Combat.ATTACK_COOLDOWN:
+		return
+	var target: Vector2 = Vector2(player.grid_x, player.grid_y) + player.heading_to_vector()
+	var socket_client = get_node_or_null("/root/SocketClient")
+	if not game_state.is_online or not socket_client or not socket_client.is_connected_to_server():
+		_system_message("⚔️ No hay nadie a quien atacar.", "info")
+		return
+	for sid in game_state.online_players:
+		var op = game_state.online_players[sid]
+		if is_instance_valid(op) and op.grid_x == int(target.x) and op.grid_y == int(target.y):
+			player.last_attack_time = now
+			socket_client.attack_player(str(sid), player.grid_x, player.grid_y)
+			_system_message("⚔️ Atacas a %s" % op.username, "combat")
+			return
+	for iid in game_state.synced_npcs:
+		var npc = game_state.synced_npcs[iid]
+		var pos = npc.get("position", npc) if npc is Dictionary else null
+		if pos is Dictionary and int(pos.get("x", -1)) == int(target.x) and int(pos.get("y", -1)) == int(target.y):
+			player.last_attack_time = now
+			socket_client.attack_npc(str(iid), player.grid_x, player.grid_y)
+			return
