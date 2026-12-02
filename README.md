@@ -311,3 +311,14 @@ Para contribuir al port de Godot:
 - **Cliente Web**: [calima-online-client](../calima-online-client/)
 - **Servidor**: [calima-online-server](../calima-online-server/)
 - **Argentum Online**: Juego original de inspiración
+## Deployment (Railway / Docker)
+
+The repo ships a `Dockerfile` that exports the project to **Web (HTML5)** with Godot 4.6.3 headless
+(preset `Web` in `export_presets.cfg`) and serves the build with Caddy on `$PORT`.
+
+```bash
+docker build -t calima-web . && docker run -e PORT=8080 -p 8080:8080 calima-web
+```
+
+Note: the API/Socket.IO URLs are currently hardcoded to `http://localhost:3000`
+(`scripts/network/ApiClient.gd`, `scripts/network/SocketClient.gd`); point them to the deployed server for production.

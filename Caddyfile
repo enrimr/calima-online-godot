@@ -1,0 +1,13 @@
+{
+	admin off
+}
+
+:{$PORT} {
+	root * /srv
+	encode gzip
+	header {
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy require-corp
+	}
+	file_server
+}
