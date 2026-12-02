@@ -8,6 +8,7 @@ extends Node2D
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
 @onready var game_menu: CanvasLayer
+var multiplayer_manager: MultiplayerManager = null
 
 func _ready() -> void:
 	print("🎮 Inicializando Calima Online...")
@@ -41,6 +42,10 @@ func _ready() -> void:
 	
 	# Crear menú del juego
 	_setup_game_menu()
+	
+	# Modo online: conectar con el servidor y sincronizar el mundo
+	if game_state.is_online:
+		_setup_multiplayer()
 	
 	print("✅ Juego inicializado correctamente")
 
@@ -296,17 +301,25 @@ func _on_chat_message_sent(text: String) -> void:
 		# llama a add_message() antes de emitir la señal
 		pass
 	
-	# Si está en modo online, enviar al servidor via WebSocket
-	if game_state and game_state.is_online:
-		# Cargar SocketClient (ya existe en scripts/network/)
-		var socket_client_script = load("res://scripts/network/SocketClient.gd")
-		if socket_client_script:
-			# Por ahora, preparado para cuando SocketClient esté como autoload
-			print("🌐 Online mode: would send via SocketClient")
-			print("   Message: %s" % text)
-			print("   TODO: Configure SocketClient as autoload to enable multiplayer chat")
-		else:
-			print("⚠️ SocketClient script not found")
+	# En modo online ChatBox ya lo envía por SocketClient (evento chat_message)
+
+func _setup_multiplayer() -> void:
+	multiplayer_manager = MultiplayerManager.new()
+	multiplayer_manager.name = "MultiplayerManager"
+	add_child(multiplayer_manager)
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if chat_box:
+		multiplayer_manager.system_message.connect(
+			func(text: String, type: String): chat_box.add_message("Sistema", text, type))
+	var token = ""
+	var session_manager = get_node_or_null("/root/SessionManager")
+	if session_manager:
+		token = session_manager.get_token()
+	if token == "":
+		var api_client = get_node_or_null("/root/ApiClient")
+		if api_client:
+			token = api_client.get_token()
+	multiplayer_manager.start(token, game_state.current_character_id)
 
 func _setup_game_menu() -> void:
 	# Cargar script del menú
@@ -383,6 +396,10 @@ func _on_quit_to_login_requested() -> void:
 	
 	# NO limpiar la sesión guardada - el usuario puede volver a entrar
 	# NO resetear el game_state completamente - solo limpiar el jugador y entidades
+	
+	# Salir del servidor (el personaje queda offline en el servidor)
+	if multiplayer_manager:
+		multiplayer_manager.leave()
 	
 	# Eliminar el jugador del juego
 	if game_state and game_state.player:

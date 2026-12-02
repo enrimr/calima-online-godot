@@ -845,6 +845,7 @@ func _start_game(online: bool, user: Dictionary, character: Dictionary) -> void:
 	if game_state:
 		game_state.is_online = online
 		game_state.online_user = user
+		game_state.current_character_id = str(character.get("id", character.get("_id", ""))) if online else ""
 		
 		# Guardar datos del personaje para aplicarlos cuando se cree el jugador
 		if not character.is_empty():

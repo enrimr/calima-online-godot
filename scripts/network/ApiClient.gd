@@ -10,6 +10,7 @@ var token: String = ""
 var http_request: HTTPRequest = null
 
 func _ready() -> void:
+	base_url = GameConfig.get_server_url() + "/api"
 	# Load token from config file if exists
 	_load_token()
 	print("✅ ApiClient initialized - Server: %s" % base_url)

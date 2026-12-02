@@ -36,6 +36,7 @@ var synced_npcs: Dictionary = {}  # Dict de NPCs sincronizados por instanceId
 
 # Datos del personaje pendiente de aplicar al crear el jugador
 var pending_character_data: Dictionary = {}
+var current_character_id: String = ""  # _id del personaje en el servidor (modo online)
 
 # Visibilidad de techos visitados
 var visited_buildings: Dictionary = {}  # Dict de coordenadas de edificios visitados
@@ -95,12 +96,13 @@ func reset_game_state() -> void:
 # Función auxiliar para verificar si un tile es caminable
 func is_walkable(x: int, y: int) -> bool:
 	# Verificar límites
-	if x < 0 or x >= GameConfig.MAP_WIDTH or y < 0 or y >= GameConfig.MAP_HEIGHT:
+	if x < 0 or y < 0:
 		return false
-	
-	# Verificar si el mapa está inicializado
-	if map.is_empty() or y >= map.size() or x >= map[y].size():
-		return false
+	# Online el servidor es autoritativo (mapas de otro tamaño): fuera del mapa
+	# local dejamos mover y el servidor corrige con 'movement_rejected'
+	if x >= GameConfig.MAP_WIDTH or y >= GameConfig.MAP_HEIGHT or \
+	   map.is_empty() or y >= map.size() or x >= map[y].size():
+		return is_online
 	
 	var tile = map[y][x]
 	
@@ -121,6 +123,9 @@ func check_npc_collision(x: int, y: int) -> bool:
 	for npc in npcs:
 		if npc.grid_x == x and npc.grid_y == y:
 			return true
+	for npc in synced_npcs.values():
+		if is_instance_valid(npc) and npc.is_alive and npc.grid_x == x and npc.grid_y == y:
+			return true
 	return false
 
 # Función auxiliar para verificar colisión con jugadores online
@@ -129,7 +134,7 @@ func check_online_player_collision(x: int, y: int) -> bool:
 		return false
 	
 	for online_player in online_players.values():
-		if online_player.grid_x == x and online_player.grid_y == y:
+		if is_instance_valid(online_player) and online_player.is_alive and online_player.grid_x == x and online_player.grid_y == y:
 			return true
 	return false
 
@@ -148,14 +153,14 @@ func get_npc_at(x: int, y: int) -> Node:
 	return null
 
 # Función auxiliar para obtener jugador online en posición
-func get_online_player_at(x: int, y: int) -> Dictionary:
+func get_online_player_at(x: int, y: int) -> Node:
 	if not is_online:
-		return {}
+		return null
 	
 	for online_player in online_players.values():
-		if online_player.grid_x == x and online_player.grid_y == y:
+		if is_instance_valid(online_player) and online_player.grid_x == x and online_player.grid_y == y:
 			return online_player
-	return {}
+	return null
 
 func _ready() -> void:
 	# NO crear el jugador aquí - se creará cuando se entre al juego

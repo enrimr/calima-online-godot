@@ -5,6 +5,14 @@ class_name GameConfig
 ## Todas las constantes y valores de balance en un solo lugar
 ## Portado desde calima-online-client/js/config.js
 
+# Servidor (HTTP API + Socket.IO comparten host/puerto)
+# Se puede sobrescribir con la variable de entorno CALIMA_SERVER_URL
+const DEFAULT_SERVER_URL: String = "http://localhost:3000"
+
+static func get_server_url() -> String:
+	var env_url = OS.get_environment("CALIMA_SERVER_URL")
+	return env_url.trim_suffix("/") if env_url != "" else DEFAULT_SERVER_URL
+
 # Dimensiones del juego
 const TILE_SIZE: int = 32
 const VIEWPORT_WIDTH: int = 20  # Celdas visibles horizontalmente

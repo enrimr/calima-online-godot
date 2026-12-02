@@ -56,6 +56,7 @@ signal gold_changed(new_gold: int)
 signal level_up(new_level: int)
 signal died()
 signal resurrected()
+signal moved(x: int, y: int)  # Tras un paso válido (MultiplayerManager lo envía al servidor)
 
 func _ready() -> void:
 	# Configurar el nodo
@@ -383,6 +384,7 @@ func try_move(dx: int, dy: int) -> bool:
 	is_moving = true
 	tween.finished.connect(func(): is_moving = false)
 	
+	moved.emit(grid_x, grid_y)
 	return true
 
 func _emit_walk_particles() -> void:

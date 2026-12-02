@@ -301,3 +301,12 @@ Para contribuir al port de Godot:
 - **Cliente Web**: [calima-online-client](../calima-online-client/)
 - **Servidor**: [calima-online-server](../calima-online-server/)
 - **Argentum Online**: Juego original de inspiración
+## Online mode (Socket.IO)
+
+The Godot client now speaks the Socket.IO v4 protocol natively (`scripts/network/SocketClient.gd`),
+so it uses the same server handlers as the web client: `join_game`, `player_move`, `chat_message`,
+`attack_npc`, `player_attack`, `player_resurrect` and all server broadcasts (players, NPCs, stats).
+
+- Server URL: `GameConfig.DEFAULT_SERVER_URL` (override with the `CALIMA_SERVER_URL` env var). HTTP API and Socket.IO share it.
+- In-game: WASD to move (synced), **Ctrl** to attack the NPC/player you are facing, **R** to resurrect as a ghost, `/w <name> <msg>` to whisper.
+- Tests: `godot --headless --path . -s res://tests/test_network.gd`

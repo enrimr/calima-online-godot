@@ -65,11 +65,8 @@ func _connect_socket_events():
 	"""Conectar eventos del socket client"""
 	if socket_client:
 		# Eventos de chat
-		socket_client.connect_event("chat:message", _on_chat_message_received)
-		socket_client.connect_event("chat:whisper", _on_whisper_received)
-		socket_client.connect_event("chat:info", _on_info_message_received)
-		socket_client.connect_event("chat:combat", _on_combat_message_received)
-		socket_client.connect_event("console:message", _on_console_message_received)
+		# Evento único del servidor: 'chat_message' (type: global|local|private|system)
+		socket_client.connect_event("chat_message", _on_chat_message_received)
 		
 		print("[ChatBox] Eventos de socket conectados")
 
@@ -231,27 +228,51 @@ func _clear_chat():
 	add_message("Sistema", "Chat limpiado.", "info")
 
 func _request_online_players():
-	"""Solicitar lista de jugadores online"""
-	if socket_client and socket_client.is_connected_to_server():
-		socket_client.emit_event("players:list")
-		add_message("Sistema", "Solicitando lista de jugadores...", "info")
-	else:
+	"""Listar jugadores online en el mapa actual (sincronizados por MultiplayerManager)"""
+	if not (socket_client and socket_client.is_connected_to_server()):
 		add_message("Sistema", "No estás conectado al servidor.", "error")
+		return
+	var names: Array = []
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state:
+		for p in game_state.online_players.values():
+			names.append(p.display_name)
+	if names.is_empty():
+		add_message("Sistema", "No hay otros jugadores en el mapa.", "info")
+	else:
+		add_message("Sistema", "Jugadores en el mapa (%d): %s" % [names.size(), ", ".join(names)], "info")
+
+func _exit_tree():
+	if socket_client:
+		socket_client.off_target(self)
+
+func _find_socket_id_by_username(username: String) -> String:
+	var game_state = get_node_or_null("/root/GameState")
+	if game_state:
+		for id in game_state.online_players:
+			if game_state.online_players[id].display_name.to_lower() == username.to_lower():
+				return id
+	return ""
 
 func _send_global_message(message: String):
 	"""Enviar mensaje global"""
 	if socket_client and socket_client.is_connected_to_server():
-		socket_client.emit_event("chat:message", {"message": message})
+		socket_client.send_chat_message(message, "global")
 		# El mensaje se mostrará cuando el servidor lo envíe de vuelta
 	else:
-		add_message("Sistema", "No estás conectado al servidor.", "error")
+		# Modo local: mostrarlo directamente
+		add_message("Tú", message, "global")
+	message_sent.emit(message)
 
 func _send_whisper(to: String, message: String):
 	"""Enviar susurro/mensaje privado"""
 	if socket_client and socket_client.is_connected_to_server():
-		socket_client.emit_event("chat:whisper", {"to": to, "message": message})
-		# Mostrar mensaje enviado localmente
-		add_message("Tú → " + to, message, "whisper_sent")
+		var target_id = _find_socket_id_by_username(to)
+		if target_id == "":
+			add_message("Sistema", "%s no está en tu mapa." % to, "error")
+			return
+		# El servidor devuelve un eco del susurro, que se muestra al recibirlo
+		socket_client.send_chat_message(message, "private", target_id)
 		whisper_sent.emit(to, message)
 	else:
 		add_message("Sistema", "No estás conectado al servidor.", "error")
@@ -259,10 +280,19 @@ func _send_whisper(to: String, message: String):
 # ===== RECEPCIÓN DE MENSAJES =====
 
 func _on_chat_message_received(data: Dictionary):
-	"""Recibir mensaje global del chat"""
-	var from = data.get("from", "Desconocido")
-	var message = data.get("message", "")
-	add_message(from, message, "global")
+	"""Recibir mensaje del servidor (evento 'chat_message')"""
+	var type = str(data.get("type", "global"))
+	var message = str(data.get("message", ""))
+	match type:
+		"private":
+			if socket_client and socket_client.is_my_socket_id(str(data.get("socketId", ""))):
+				add_message("Tú → " + str(data.get("username", "?")), message, "whisper_sent")
+			else:
+				_on_whisper_received({"from": data.get("targetUsername", data.get("username", "?")), "message": message})
+		"system":
+			add_message("Sistema", message, "info")
+		_:
+			add_message(str(data.get("username", "Desconocido")), message, "global")
 
 func _on_whisper_received(data: Dictionary):
 	"""Recibir susurro"""
