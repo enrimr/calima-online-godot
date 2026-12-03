@@ -417,6 +417,9 @@ func _setup_mobile_controls(force: bool = false) -> void:
 	mobile_controls.name = "MobileControls"
 	mobile_controls.chat_requested.connect(_on_mobile_chat_requested)
 	ui_layer.add_child(mobile_controls)
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if chat_box:
+		chat_box.set_mobile_mode(true)
 	var controls_label = ui_layer.get_node_or_null("ControlsLabel")
 	if controls_label:
 		controls_label.visible = false
@@ -426,7 +429,7 @@ func _on_mobile_chat_requested() -> void:
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box:
 		chat_box.show_chat()
-		chat_box.toggle_chat_focus()
+		chat_box.open_text_entry()
 
 ## Si el navegador no anunció pantalla táctil, mostrar los controles al primer toque
 func _input(event: InputEvent) -> void:

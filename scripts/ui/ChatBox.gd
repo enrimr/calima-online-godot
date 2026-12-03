@@ -36,6 +36,8 @@ var is_visible_chat = true
 var socket_client = null
 # MultiplayerManager (lo asigna Game.gd en modo online) para resolver nombres -> socketId
 var multiplayer_manager = null
+# Modo táctil: el chat se coloca arriba (sin tapar la cruceta) y no bloquea el movimiento
+var mobile_mode := false
 
 # Señales
 signal message_sent(message: String)
@@ -52,6 +54,7 @@ func _ready():
 	if chat_input:
 		chat_input.text_submitted.connect(_on_chat_input_submitted)
 		chat_input.gui_input.connect(_on_chat_input_gui_input)
+		chat_input.focus_entered.connect(_on_chat_input_focus_entered)
 	
 	if send_button:
 		send_button.pressed.connect(_on_send_button_pressed)
@@ -376,9 +379,63 @@ func _play_notification_sound():
 
 # ===== CONTROL DE VISIBILIDAD =====
 
+## Activar el modo táctil: chat compacto arriba a la izquierda, lejos de la cruceta
+## (abajo izquierda) y de los botones de acción (abajo derecha).
+func set_mobile_mode(enabled: bool) -> void:
+	mobile_mode = enabled
+	if not enabled:
+		return
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	offset_left = 10.0
+	offset_top = 70.0
+	offset_right = 410.0
+	offset_bottom = 230.0
+	grow_vertical = Control.GROW_DIRECTION_END
+	if scroll_container:
+		scroll_container.custom_minimum_size.y = 110
+	if chat_input:
+		chat_input.placeholder_text = "Toca para escribir..."
+		chat_input.custom_minimum_size.y = 40
+	if send_button:
+		send_button.text = "Enviar"
+		send_button.custom_minimum_size = Vector2(80, 40)
+	_enable_game_input()
+
+## En la versión web el teclado del móvil solo aparece con un campo nativo del navegador
+static func use_browser_prompt() -> bool:
+	return OS.has_feature("web")
+
+## Abrir la entrada de texto: diálogo nativo en web (abre el teclado del móvil),
+## o foco en el campo (Android/iOS nativo muestran su teclado virtual).
+func open_text_entry() -> void:
+	if use_browser_prompt():
+		_prompt_message()
+	elif chat_input:
+		chat_input.grab_focus()
+		if mobile_mode:
+			DisplayServer.virtual_keyboard_show(chat_input.text)
+
+func _on_chat_input_focus_entered() -> void:
+	# En móvil web tocar el campo no abre el teclado: usar el diálogo del navegador
+	if mobile_mode and use_browser_prompt():
+		chat_input.release_focus()
+		_prompt_message.call_deferred()
+
+func _prompt_message() -> void:
+	if not use_browser_prompt():
+		return
+	var result = JavaScriptBridge.eval("window.prompt('Escribe tu mensaje (o /help)', '')", true)
+	_enable_game_input()
+	if typeof(result) == TYPE_STRING:
+		send_message(result)
+
 func toggle_chat_focus():
 	"""Alternar foco del chat"""
 	if not chat_input:
+		return
+	if mobile_mode:
+		# Nunca congelar al jugador en móvil: la cruceta debe seguir funcionando
+		open_text_entry()
 		return
 		
 	if chat_input.has_focus():
@@ -390,6 +447,8 @@ func toggle_chat_focus():
 
 func _disable_game_input():
 	"""Deshabilitar input del juego cuando el chat está activo"""
+	if mobile_mode:
+		return
 	var game_state = get_node_or_null("/root/GameState")
 	if game_state and game_state.player:
 		game_state.player.set_process_input(false)
