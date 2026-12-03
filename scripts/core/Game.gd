@@ -8,6 +8,9 @@ var map_renderer: MapRenderer
 var roof_renderer: RoofRenderer
 var npc_controller: NPCController
 var mobile_controls: Control = null
+var hud: Control = null
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+const GameHUDScript = preload("res://scripts/ui/GameHUD.gd")
 var _transitioning := false
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
@@ -189,27 +192,51 @@ func _setup_camera() -> void:
 		camera.position = game_state.player.position
 
 func _setup_ui() -> void:
-	# Crear label de stats básico
-	var stats_label = Label.new()
-	stats_label.name = "StatsLabel"
-	stats_label.position = Vector2(10, 10)
-	stats_label.add_theme_font_size_override("font_size", 14)
-	ui_layer.add_child(stats_label)
+	# HUD con barras de vida/maná, nivel, oro y mapa (escalado para móvil)
+	hud = GameHUDScript.new()
+	hud.name = "HUD"
+	ui_layer.add_child(hud)
 	
-	# Crear label de posición
-	var pos_label = Label.new()
-	pos_label.name = "PosLabel"
-	pos_label.position = Vector2(10, 40)
-	pos_label.add_theme_font_size_override("font_size", 12)
-	ui_layer.add_child(pos_label)
-	
-	# Crear label de controles
+	# Ayuda de teclado (solo escritorio; se oculta con controles táctiles)
 	var controls_label = Label.new()
 	controls_label.name = "ControlsLabel"
-	controls_label.position = Vector2(10, 60)
+	controls_label.position = Vector2(10, hud.bottom_y() + 6)
 	controls_label.text = "Controles: WASD/Flechas para mover · Espacio atacar · E hablar · Enter chat"
 	controls_label.add_theme_font_size_override("font_size", 12)
 	ui_layer.add_child(controls_label)
+	get_viewport().size_changed.connect(_layout_ui)
+
+## Zona libre entre el HUD (arriba) y los controles táctiles (abajo) para chat y diálogos
+func free_ui_area() -> Rect2:
+	var vp := get_viewport().get_visible_rect().size
+	var m := UIScale.MARGIN * UIScale.factor(vp)
+	var top: float = (hud.bottom_y() if hud else 0.0) + m
+	if not mobile_controls:
+		return Rect2(m, top, vp.x - 2.0 * m, maxf(vp.y - m - top, 0.0))
+	# Opción A: franja a todo el ancho por encima de los controles (vertical)
+	var band := Rect2(m, top, vp.x - 2.0 * m, maxf(mobile_controls.controls_top() - m - top, 0.0))
+	# Opción B: columna central entre cruceta y botones hasta abajo (horizontal)
+	var gap: Vector2 = mobile_controls.center_gap()
+	var col := Rect2(gap.x + m, top, maxf(gap.y - gap.x - 2.0 * m, 0.0), maxf(vp.y - m - top, 0.0))
+	return band if band.get_area() >= col.get_area() else col
+
+## Recolocar HUD, botón de menú, chat y diálogo (al cambiar tamaño/orientación)
+func _layout_ui() -> void:
+	if hud:
+		hud._layout()
+	var vp := get_viewport().get_visible_rect().size
+	var f := UIScale.factor(vp)
+	var menu_button = ui_layer.get_node_or_null("MenuButton")
+	if menu_button:
+		menu_button.add_theme_font_size_override("font_size", UIScale.font(16, f))
+		menu_button.size = Vector2(110, 40) * f
+		menu_button.position = Vector2(vp.x - menu_button.size.x - UIScale.MARGIN * f, UIScale.MARGIN * f)
+	var area := free_ui_area()
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if chat_box and chat_box.mobile_mode:
+		chat_box.set_mobile_area(area)
+	if npc_controller:
+		npc_controller.set_dialog_area(area)
 
 func _process(_delta: float) -> void:
 	# Actualizar cámara para seguir al jugador
@@ -220,26 +247,11 @@ func _process(_delta: float) -> void:
 		_update_ui()
 
 func _update_ui() -> void:
-	if not game_state or not game_state.player:
+	if not game_state or not game_state.player or not hud:
 		return
-	
-	var stats_label = ui_layer.get_node_or_null("StatsLabel")
-	if stats_label:
-		var player = game_state.player
-		stats_label.text = "HP: %d/%d | Mana: %d/%d | Nivel: %d | Oro: %d" % [
-			player.hp, player.max_hp,
-			player.mana, player.max_mana,
-			player.level,
-			player.gold
-		]
-	
-	var pos_label = ui_layer.get_node_or_null("PosLabel")
-	if pos_label:
-		var player = game_state.player
-		pos_label.text = "Pos: (%d, %d) | Mapa: %s" % [
-			player.grid_x, player.grid_y,
-			game_state.current_map
-		]
+	var player = game_state.player
+	hud.update_stats(player.hp, player.max_hp, player.mana, player.max_mana, player.level,
+		player.gold, str(game_state.current_map), Vector2i(player.grid_x, player.grid_y))
 
 func _setup_chat() -> void:
 	# Cargar script de chat
@@ -324,11 +336,9 @@ func _add_menu_button() -> void:
 	var menu_button = Button.new()
 	menu_button.name = "MenuButton"
 	menu_button.text = "MENÚ"
-	menu_button.position = Vector2(get_viewport().size.x - 120, 10)
-	menu_button.custom_minimum_size = Vector2(110, 40)
-	menu_button.add_theme_font_size_override("font_size", 16)
 	menu_button.pressed.connect(_on_menu_button_pressed)
 	ui_layer.add_child(menu_button)
+	_layout_ui()
 
 func _on_menu_button_pressed() -> void:
 	if game_menu:
@@ -419,7 +429,11 @@ func _setup_mobile_controls(force: bool = false) -> void:
 	ui_layer.add_child(mobile_controls)
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box:
+		chat_box.chat_state_changed.connect(mobile_controls.set_chat_state)
 		chat_box.set_mobile_mode(true)
+	if npc_controller and not npc_controller.dialog_opened.is_connected(_on_npc_dialog_opened):
+		npc_controller.dialog_opened.connect(_on_npc_dialog_opened)
+	_layout_ui()
 	var controls_label = ui_layer.get_node_or_null("ControlsLabel")
 	if controls_label:
 		controls_label.visible = false
@@ -428,8 +442,16 @@ func _setup_mobile_controls(force: bool = false) -> void:
 func _on_mobile_chat_requested() -> void:
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box:
-		chat_box.show_chat()
-		chat_box.open_text_entry()
+		# El botón CHAT abre y cierra el panel; para escribir se toca el campo de texto
+		chat_box.toggle_chat()
+		if chat_box.is_visible_chat and npc_controller:
+			npc_controller.close_dialog()
+
+## En móvil no caben chat y diálogo a la vez en la zona libre: cerrar el chat
+func _on_npc_dialog_opened() -> void:
+	var chat_box = ui_layer.get_node_or_null("ChatBox")
+	if mobile_controls and chat_box and chat_box.is_visible_chat:
+		chat_box.hide_chat()
 
 ## Si el navegador no anunció pantalla táctil, mostrar los controles al primer toque
 func _input(event: InputEvent) -> void:

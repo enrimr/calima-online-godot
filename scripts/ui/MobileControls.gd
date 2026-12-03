@@ -32,6 +32,8 @@ var _knob := Vector2.ZERO
 var _pressed_dir := ""
 var _touch_seen := false
 var _mouse_down := false
+var chat_unread := false  # punto rojo sobre el botón CHAT
+var chat_open := false    # botón CHAT resaltado mientras el chat está abierto
 var _buttons: Array = [
 	{"id": "attack", "label": "ATACAR", "action": "attack", "color": Color(0.80, 0.22, 0.18), "touch": -1, "pos": Vector2.ZERO},
 	{"id": "interact", "label": "HABLAR", "action": "interact", "color": Color(0.85, 0.65, 0.15), "touch": -1, "pos": Vector2.ZERO},
@@ -70,6 +72,28 @@ func _layout() -> void:
 	_buttons[0].pos = attack_pos
 	_buttons[1].pos = attack_pos + Vector2(-r * 2.5, r * 0.2)
 	_buttons[2].pos = attack_pos + Vector2(-r * 0.6, -r * 2.75)
+	queue_redraw()
+
+## Y (en píxeles de viewport) por encima de la cual no hay controles táctiles:
+## el chat, el HUD y los diálogos deben quedar por encima de esta línea.
+func controls_top() -> float:
+	var top := _joy_center.y - pad_radius * 1.1
+	for b in _buttons:
+		top = minf(top, b.pos.y - button_radius * 1.1)
+	return top
+
+## Hueco horizontal libre entre la cruceta (izquierda) y los botones (derecha): (x_izq, x_der)
+func center_gap() -> Vector2:
+	var right := INF
+	for b in _buttons:
+		right = minf(right, b.pos.x - button_radius * 1.1)
+	return Vector2(_joy_center.x + pad_radius * 1.1, right)
+
+func set_chat_state(open: bool, unread: bool) -> void:
+	if open == chat_open and unread == chat_unread:
+		return
+	chat_open = open
+	chat_unread = unread
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -207,7 +231,7 @@ func _draw_button(b: Dictionary) -> void:
 	var r := button_radius
 	var p: Vector2 = b.pos
 	var col: Color = b.color
-	if b.touch != -1:
+	if b.touch != -1 or (b.id == "chat" and chat_open):
 		col = col.lightened(0.25)
 	col.a = 0.92
 	var u := _unit
@@ -222,6 +246,10 @@ func _draw_button(b: Dictionary) -> void:
 		"attack": _icon_sword(p, s)
 		"interact": _icon_talk(p, s)
 		"chat": _icon_chat(p, s)
+	if b.id == "chat" and chat_unread and not chat_open:
+		var dot := p + Vector2(r * 0.72, -r * 0.72)
+		draw_circle(dot, r * 0.24, Color(0, 0, 0, 0.8))
+		draw_circle(dot, r * 0.19, Color(0.95, 0.15, 0.15))
 	# Etiqueta de texto debajo (solo ASCII), con contorno
 	var font := ThemeDB.fallback_font
 	var fs := int(LABEL_SIZE * u)

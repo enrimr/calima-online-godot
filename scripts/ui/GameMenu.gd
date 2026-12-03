@@ -5,6 +5,10 @@ extends CanvasLayer
 
 signal quit_to_login_requested
 
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+const PANEL_SIZE := Vector2(400, 500)
+var confirm_container: VBoxContainer
+
 var is_menu_open: bool = false
 
 @onready var menu_panel: Panel
@@ -16,6 +20,8 @@ func _ready() -> void:
 	
 	# Ocultar por defecto
 	visible = false
+	get_viewport().size_changed.connect(_apply_scale)
+	_apply_scale()
 	
 	print("✅ GameMenu inicializado")
 
@@ -114,10 +120,59 @@ func _create_menu_ui() -> void:
 	quit_button.add_theme_color_override("font_color", Color(1, 0.3, 0.3))  # Rojo
 	quit_button.pressed.connect(_on_quit_pressed)
 	menu_container.add_child(quit_button)
+	_create_confirm_ui(margin)
+
+## Confirmación de salida dentro del propio panel (escala igual que el menú;
+## un AcceptDialog es una ventana aparte que en el móvil se ve diminuta)
+func _create_confirm_ui(parent: Control) -> void:
+	confirm_container = VBoxContainer.new()
+	confirm_container.name = "ConfirmQuit"
+	confirm_container.add_theme_constant_override("separation", 15)
+	confirm_container.visible = false
+	parent.add_child(confirm_container)
+	var question = Label.new()
+	question.text = "¿Seguro que quieres salir de la partida?"
+	question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	question.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	question.add_theme_font_size_override("font_size", 22)
+	question.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	question.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	confirm_container.add_child(question)
+	var yes = Button.new()
+	yes.name = "ConfirmYes"
+	yes.text = "Sí, salir"
+	yes.custom_minimum_size = Vector2(0, 50)
+	yes.add_theme_font_size_override("font_size", 18)
+	yes.add_theme_color_override("font_color", Color(1, 0.3, 0.3))
+	yes.pressed.connect(_on_quit_confirmed)
+	confirm_container.add_child(yes)
+	var no = Button.new()
+	no.name = "ConfirmNo"
+	no.text = "Cancelar"
+	no.custom_minimum_size = Vector2(0, 50)
+	no.add_theme_font_size_override("font_size", 18)
+	no.pressed.connect(_show_main_options)
+	confirm_container.add_child(no)
+
+func _show_main_options() -> void:
+	if confirm_container:
+		confirm_container.visible = false
+	menu_container.visible = true
+
+## Escala el panel para que sea legible en el móvil sin salirse de la pantalla
+func _apply_scale() -> void:
+	if not menu_panel:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var f := minf(UIScale.factor(vp), minf(vp.x * 0.94 / PANEL_SIZE.x, vp.y * 0.94 / PANEL_SIZE.y))
+	menu_panel.pivot_offset = PANEL_SIZE * 0.5
+	menu_panel.scale = Vector2(f, f)
 
 func toggle_menu() -> void:
 	is_menu_open = !is_menu_open
 	visible = is_menu_open
+	_show_main_options()
+	_apply_scale()
 	
 	# Pausar el juego cuando el menú está abierto
 	get_tree().paused = is_menu_open
@@ -155,21 +210,8 @@ func _on_quit_pressed() -> void:
 	_show_quit_confirmation()
 
 func _show_quit_confirmation() -> void:
-	# Crear diálogo de confirmación
-	var dialog = AcceptDialog.new()
-	dialog.dialog_text = "¿Estás seguro de que quieres salir de la partida?"
-	dialog.ok_button_text = "Sí, salir"
-	dialog.title = "Confirmar salida"
-	
-	# Añadir botón de cancelar
-	dialog.add_cancel_button("Cancelar")
-	
-	# Conectar señal de confirmación
-	dialog.confirmed.connect(_on_quit_confirmed)
-	
-	# Añadir al árbol y mostrar
-	add_child(dialog)
-	dialog.popup_centered()
+	menu_container.visible = false
+	confirm_container.visible = true
 
 func _on_quit_confirmed() -> void:
 	print("✅ Salida confirmada")

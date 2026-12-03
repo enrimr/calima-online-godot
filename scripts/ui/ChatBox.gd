@@ -1,5 +1,7 @@
 extends Control
 
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+
 # Referencias a nodos de UI
 @onready var messages_container = $ChatContainer/VBoxContainer/ScrollContainer/MessagesList
 @onready var scroll_container = $ChatContainer/VBoxContainer/ScrollContainer
@@ -38,11 +40,18 @@ var socket_client = null
 var multiplayer_manager = null
 # Modo táctil: el chat se coloca arriba (sin tapar la cruceta) y no bloquea el movimiento
 var mobile_mode := false
+## Zona libre (entre el HUD y los controles táctiles) donde se coloca el chat en móvil
+var mobile_area := Rect2()
+var unread := false
+var _header: HBoxContainer = null
+const MOBILE_MAX_SIZE := Vector2(560, 320)
 
 # Señales
 signal message_sent(message: String)
 signal whisper_sent(to: String, message: String)
 signal command_executed(command: String, args: Array)
+## Cambios de visibilidad / mensajes sin leer (para el botón CHAT táctil)
+signal chat_state_changed(open: bool, has_unread: bool)
 
 func _ready():
 	# Obtener referencia al SocketClient (autoload)
@@ -320,6 +329,9 @@ func add_message(from: String, message: String, type: String = "global", custom_
 	# Crear nodo de mensaje
 	var message_label = _create_message_label(from, message, type, custom_color)
 	messages_container.add_child(message_label)
+	if mobile_mode and not is_visible_chat and not unread:
+		unread = true
+		chat_state_changed.emit(false, true)
 	
 	# Auto-scroll al final
 	await get_tree().process_frame
@@ -379,27 +391,68 @@ func _play_notification_sound():
 
 # ===== CONTROL DE VISIBILIDAD =====
 
-## Activar el modo táctil: chat compacto arriba a la izquierda, lejos de la cruceta
-## (abajo izquierda) y de los botones de acción (abajo derecha).
+## Activar el modo táctil: el chat empieza oculto y se abre/cierra con el botón CHAT.
+## Abierto ocupa la zona libre entre el HUD y los controles (ver set_mobile_area),
+## así nunca tapa la cruceta ni los botones de acción.
 func set_mobile_mode(enabled: bool) -> void:
 	mobile_mode = enabled
 	if not enabled:
 		return
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	offset_left = 10.0
-	offset_top = 70.0
-	offset_right = 410.0
-	offset_bottom = 230.0
 	grow_vertical = Control.GROW_DIRECTION_END
-	if scroll_container:
-		scroll_container.custom_minimum_size.y = 110
 	if chat_input:
 		chat_input.placeholder_text = "Toca para escribir..."
-		chat_input.custom_minimum_size.y = 40
 	if send_button:
 		send_button.text = "Enviar"
-		send_button.custom_minimum_size = Vector2(80, 40)
+	_ensure_header()
+	if mobile_area.size == Vector2.ZERO:
+		var vp := get_viewport_rect().size
+		mobile_area = Rect2(10, 110, vp.x - 20, vp.y * 0.5 - 110)
+	_apply_mobile_layout()
 	_enable_game_input()
+	hide_chat()
+
+## Cabecera con título y botón Cerrar (solo móvil)
+func _ensure_header() -> void:
+	if _header:
+		return
+	var vbox := $ChatContainer/VBoxContainer
+	_header = HBoxContainer.new()
+	_header.name = "Header"
+	var title := Label.new()
+	title.text = "Chat"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_color", Color("ffd34d"))
+	_header.add_child(title)
+	var close := Button.new()
+	close.name = "CloseButton"
+	close.text = "Cerrar"
+	close.pressed.connect(hide_chat)
+	_header.add_child(close)
+	vbox.add_child(_header)
+	vbox.move_child(_header, 0)
+
+func set_mobile_area(area: Rect2) -> void:
+	mobile_area = area
+	if mobile_mode:
+		_apply_mobile_layout()
+
+func _apply_mobile_layout() -> void:
+	var f := UIScale.factor(get_viewport_rect().size)
+	theme = UIScale.make_theme(f, 15.0)
+	var w := minf(MOBILE_MAX_SIZE.x * f, mobile_area.size.x)
+	var h := minf(MOBILE_MAX_SIZE.y * f, mobile_area.size.y)
+	position = mobile_area.position
+	size = Vector2(w, maxf(h, 0.0))
+	var touch := UIScale.touch_height(f)
+	if scroll_container:
+		scroll_container.custom_minimum_size.y = 0
+	if chat_input:
+		chat_input.custom_minimum_size.y = touch
+	if send_button:
+		send_button.custom_minimum_size = Vector2(80 * f, touch)
+	if _header:
+		_header.get_node("CloseButton").custom_minimum_size = Vector2(80 * f, touch)
 
 ## En la versión web el teclado del móvil solo aparece con un campo nativo del navegador
 static func use_browser_prompt() -> bool:
@@ -467,11 +520,15 @@ func show_chat():
 	"""Mostrar chat"""
 	visible = true
 	is_visible_chat = true
+	unread = false
+	chat_state_changed.emit(true, false)
+	_scroll_to_bottom()
 
 func hide_chat():
 	"""Ocultar chat"""
 	visible = false
 	is_visible_chat = false
+	chat_state_changed.emit(false, unread)
 
 func toggle_chat():
 	"""Alternar visibilidad del chat"""

@@ -8,6 +8,11 @@ class_name NPCController
 ##   (deambular, perseguir y atacar al jugador).
 
 signal message(text: String, type: String)
+## Se abre un diálogo (en móvil, Game cierra el chat para que no se pisen)
+signal dialog_opened
+
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+const DIALOG_WIDTH := 480.0
 
 const NPCEntityScript = preload("res://scripts/entities/NPCEntity.gd")
 const WANDER_RADIUS := 5
@@ -21,6 +26,8 @@ var _server_npcs: Array = []  # Última lista de NPCs del servidor (game_joined 
 var _respawn_queue: Array = []  # [{at_ms, type, level}] (offline)
 var _respawn_ms := 30000
 var _dialog: PanelContainer = null
+## Zona libre para el diálogo (entre el HUD y los controles táctiles). Vacía = automática.
+var dialog_area := Rect2()
 
 func setup(p_ui_layer: CanvasLayer) -> void:
 	ui_layer = p_ui_layer
@@ -342,38 +349,87 @@ func open_dialog(npc) -> void:
 	message.emit("%s: %s" % [npc.display_name, greeting], "info")
 	if not ui_layer:
 		return
+	var f := UIScale.factor(get_viewport_rect().size)
+	var touch := UIScale.touch_height(f)
 	_dialog = PanelContainer.new()
 	_dialog.name = "NPCDialog"
-	_dialog.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_dialog.position = Vector2(get_viewport_rect().size.x * 0.5 - 180, 90)
-	_dialog.custom_minimum_size = Vector2(360, 0)
+	_dialog.theme = UIScale.make_theme(f, 16.0)
+	_dialog.add_theme_stylebox_override("panel", _dialog_style(f))
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(8 * f))
 	_dialog.add_child(box)
 	var title := Label.new()
+	title.name = "Title"
 	title.text = npc.display_name
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", UIScale.font(19, f))
 	title.add_theme_color_override("font_color", Color("ffd34d"))
 	box.add_child(title)
 	var text := Label.new()
+	text.name = "Text"
 	text.text = greeting
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
 	var row := HFlowContainer.new()
+	row.name = "Options"
+	row.add_theme_constant_override("h_separation", int(8 * f))
+	row.add_theme_constant_override("v_separation", int(8 * f))
 	box.add_child(row)
 	for key in npc.dialogue:
 		if key == "greeting" or key == "farewell":
 			continue
 		var b := Button.new()
 		b.text = str(key).capitalize()
+		b.custom_minimum_size = Vector2(110 * f, touch)
 		b.pressed.connect(func(): text.text = str(npc.dialogue[key]))
 		row.add_child(b)
 	var close := Button.new()
+	close.name = "Close"
 	close.text = "Adiós"
+	close.custom_minimum_size = Vector2(110 * f, touch)
 	close.pressed.connect(func():
 		message.emit("%s: %s" % [npc.display_name, str(npc.dialogue.get("farewell", "¡Hasta luego!"))], "info")
 		close_dialog())
 	row.add_child(close)
 	ui_layer.add_child(_dialog)
+	_layout_dialog()
+	dialog_opened.emit()
+
+## Centrado horizontalmente en la zona libre, debajo del HUD y por encima de los controles
+func _layout_dialog() -> void:
+	if not is_instance_valid(_dialog):
+		return
+	var vp := get_viewport_rect().size
+	var f := UIScale.factor(vp)
+	var area := dialog_area
+	if area.size == Vector2.ZERO:
+		area = Rect2(10, 90, vp.x - 20, vp.y - 100)
+	var w := minf(DIALOG_WIDTH * f, area.size.x)
+	_dialog.custom_minimum_size = Vector2(w, 0)
+	_dialog.size = Vector2(w, 0)
+	_dialog.position = Vector2(area.position.x + (area.size.x - w) * 0.5, area.position.y)
+	# El texto con autoajuste calcula su alto real tras el primer reparto: encoger entonces
+	if not get_tree().process_frame.is_connected(_shrink_dialog):
+		get_tree().process_frame.connect(_shrink_dialog, CONNECT_ONE_SHOT)
+
+func _shrink_dialog() -> void:
+	if is_instance_valid(_dialog):
+		_dialog.size = Vector2(_dialog.size.x, 0)
+
+func set_dialog_area(area: Rect2) -> void:
+	dialog_area = area
+	_layout_dialog()
+
+func get_dialog() -> PanelContainer:
+	return _dialog if is_instance_valid(_dialog) else null
+
+static func _dialog_style(f: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.12, 0.92)
+	sb.border_color = Color(0.83, 0.69, 0.22)
+	sb.set_border_width_all(int(maxf(2.0, 2.0 * f)))
+	sb.set_corner_radius_all(int(8 * f))
+	sb.set_content_margin_all(12 * f)
+	return sb
 
 func close_dialog() -> void:
 	if is_instance_valid(_dialog):
