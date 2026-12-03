@@ -47,7 +47,36 @@ func _initialize() -> void:
 	touch.pressed = false
 	mc._input(touch)
 	_check(not Input.is_action_pressed("move_down"), "soltar libera move_down")
+	touch.index = 1
+	touch.pressed = true
+	touch.position = mc._buttons[1].pos
+	mc._input(touch)
+	_check(Input.is_action_pressed("interact"), "botón Hablar pulsa interact")
+	touch.pressed = false
+	mc._input(touch)
+	_check(not Input.is_action_pressed("interact"), "soltar Hablar libera interact")
+	var mc2 := MobileControls.new()
+	root.add_child(mc2)
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = mc2._joy_center + Vector2(-80, 0)
+	mc2._input(click)
+	_check(Input.is_action_pressed("move_left"), "sin táctil, el ratón también mueve (izquierda)")
+	click.pressed = false
+	mc2._input(click)
+	_check(not Input.is_action_pressed("move_left"), "soltar ratón libera move_left")
 	mc.queue_free()
+	mc2.queue_free()
+	print("NPCEntity")
+	var npc := NPCEntity.new()
+	npc.setup_town({"type": "guard", "name": "Guardia", "x": 5, "y": 5})
+	npc.face_towards(6, 5)
+	_check(npc.heading == 2, "el NPC mira al jugador (este)")
+	npc.face_towards(5, 4)
+	_check(npc.heading == 1, "el NPC mira al jugador (norte)")
+	npc.free()
 
 	print("CharacterCustomization")
 	_check(CharacterCustomization.race_to_server("dwarf") == 2, "raza dwarf -> 2")

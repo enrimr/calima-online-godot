@@ -112,7 +112,7 @@ func _parse_command(text: String):
 		"ping":
 			add_message("Sistema", "Pong!", "success")
 		"test":
-			add_message("Sistema", "Chat funcionando correctamente! ✓", "success")
+			add_message("Sistema", "Chat funcionando correctamente!", "success")
 		_:
 			add_message("Sistema", "Comando: /" + command + ". Usa /help para ver comandos.", "info")
 
