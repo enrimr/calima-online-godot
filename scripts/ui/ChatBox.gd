@@ -63,7 +63,6 @@ func _ready():
 	if chat_input:
 		chat_input.text_submitted.connect(_on_chat_input_submitted)
 		chat_input.gui_input.connect(_on_chat_input_gui_input)
-		chat_input.focus_entered.connect(_on_chat_input_focus_entered)
 	
 	if send_button:
 		send_button.pressed.connect(_on_send_button_pressed)
@@ -121,6 +120,9 @@ func _on_chat_input_submitted(text: String):
 
 func _on_send_button_pressed():
 	"""Cuando se presiona el botón de enviar"""
+	if _dom_enabled() and _dom_api != null:
+		_dom_api.submit()
+		return
 	send_message(chat_input.text)
 
 func send_message(text: String):
@@ -454,33 +456,112 @@ func _apply_mobile_layout() -> void:
 	if _header:
 		_header.get_node("CloseButton").custom_minimum_size = Vector2(80 * f, touch)
 
-## En la versión web el teclado del móvil solo aparece con un campo nativo del navegador
-static func use_browser_prompt() -> bool:
+## En la versión web móvil el canvas de Godot no abre el teclado del teléfono.
+## Solución: un <input> HTML real colocado exactamente encima del campo del chat.
+## Tocarlo abre el teclado nativo; Enter o "Enviar" mandan el mensaje.
+static func use_dom_input() -> bool:
 	return OS.has_feature("web")
 
-## Abrir la entrada de texto: diálogo nativo en web (abre el teclado del móvil),
-## o foco en el campo (Android/iOS nativo muestran su teclado virtual).
+const DOM_INPUT_JS := """
+(function(){
+ if (window.radChat) return;
+ var el = document.createElement('input');
+ el.type = 'text'; el.id = 'rad-chat-input'; el.maxLength = 200;
+ el.autocomplete = 'off'; el.setAttribute('autocorrect', 'on'); el.enterKeyHint = 'send';
+ el.placeholder = 'Toca para escribir...';
+ el.style.cssText = 'position:fixed;display:none;z-index:10;box-sizing:border-box;margin:0;' +
+  'border:2px solid #ffd34d;border-radius:6px;background:#14141e;color:#fff;padding:0 10px;' +
+  'outline:none;font-family:sans-serif;-webkit-appearance:none;';
+ document.body.appendChild(el);
+ var api = {onSubmit: null};
+ api.take = function(){ var v = el.value; el.value = ''; return v; };
+ api.submit = function(){ var v = api.take(); el.blur(); if (api.onSubmit) api.onSubmit(v); };
+ ['keydown','keyup','keypress'].forEach(function(t){
+  el.addEventListener(t, function(e){
+   e.stopPropagation();
+   if (t === 'keydown' && (e.key === 'Enter' || e.keyCode === 13)) { e.preventDefault(); api.submit(); }
+  });
+ });
+ api.place = function(x, y, w, h, show){
+  if (!show) { if (el.style.display !== 'none') { el.blur(); el.style.display = 'none'; } return; }
+  var c = document.getElementById('canvas') || document.querySelector('canvas');
+  var r = c.getBoundingClientRect();
+  el.style.left = (r.left + x * r.width) + 'px';
+  el.style.top = (r.top + y * r.height) + 'px';
+  el.style.width = (w * r.width) + 'px';
+  el.style.height = (h * r.height) + 'px';
+  // >= 16px evita el zoom automático de iOS al enfocar
+  el.style.fontSize = Math.max(16, Math.round(h * r.height * 0.45)) + 'px';
+  el.style.display = 'block';
+ };
+ api.focus = function(){ el.focus(); };
+ window.radChat = api;
+})();
+"""
+
+var _dom_api = null
+var _dom_submit_cb = null
+var _dom_last := Rect2(-1, -1, -1, -1)
+var _dom_shown := false
+
+func _dom_enabled() -> bool:
+	return mobile_mode and use_dom_input()
+
+func _ensure_dom_input() -> void:
+	if _dom_api != null or not use_dom_input():
+		return
+	JavaScriptBridge.eval(DOM_INPUT_JS, true)
+	_dom_api = JavaScriptBridge.get_interface("radChat")
+	if _dom_api == null:
+		return
+	_dom_submit_cb = JavaScriptBridge.create_callback(_on_dom_submit)
+	_dom_api.onSubmit = _dom_submit_cb
+	if chat_input:
+		# El campo de Godot queda debajo como decorado; no debe capturar el toque
+		chat_input.editable = false
+		chat_input.focus_mode = Control.FOCUS_NONE
+		chat_input.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _on_dom_submit(args: Array) -> void:
+	var text := str(args[0]) if args.size() > 0 else ""
+	send_message.call_deferred(text)
+
+## Rectángulo del control en fracciones (0..1) de la ventana, para colocar el <input> HTML
+static func screen_fraction(screen_rect: Rect2, window_size: Vector2) -> Rect2:
+	if window_size.x <= 0 or window_size.y <= 0:
+		return Rect2()
+	return Rect2(screen_rect.position / window_size, screen_rect.size / window_size)
+
+func _process(_delta: float) -> void:
+	if not _dom_enabled() or not chat_input:
+		return
+	_ensure_dom_input()
+	if _dom_api == null:
+		return
+	var want: bool = is_visible_in_tree() and chat_input.is_visible_in_tree() and not get_tree().paused
+	var frac := Rect2()
+	if want:
+		var xf: Transform2D = chat_input.get_screen_transform()
+		var r := Rect2(xf.origin, chat_input.size * xf.get_scale())
+		frac = screen_fraction(r, Vector2(DisplayServer.window_get_size()))
+	if want == _dom_shown and frac.is_equal_approx(_dom_last):
+		return
+	_dom_shown = want
+	_dom_last = frac
+	_dom_api.place(frac.position.x, frac.position.y, frac.size.x, frac.size.y, want)
+
+## Abrir la entrada de texto: en web móvil enfoca el <input> HTML; en nativo, el campo de Godot.
 func open_text_entry() -> void:
-	if use_browser_prompt():
-		_prompt_message()
+	if not visible:
+		show_chat()
+	if _dom_enabled():
+		_ensure_dom_input()
+		if _dom_api != null:
+			_dom_api.focus()
 	elif chat_input:
 		chat_input.grab_focus()
 		if mobile_mode:
 			DisplayServer.virtual_keyboard_show(chat_input.text)
-
-func _on_chat_input_focus_entered() -> void:
-	# En móvil web tocar el campo no abre el teclado: usar el diálogo del navegador
-	if mobile_mode and use_browser_prompt():
-		chat_input.release_focus()
-		_prompt_message.call_deferred()
-
-func _prompt_message() -> void:
-	if not use_browser_prompt():
-		return
-	var result = JavaScriptBridge.eval("window.prompt('Escribe tu mensaje (o /help)', '')", true)
-	_enable_game_input()
-	if typeof(result) == TYPE_STRING:
-		send_message(result)
 
 func toggle_chat_focus():
 	"""Alternar foco del chat"""
