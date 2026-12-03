@@ -16,9 +16,14 @@ const DEAD_ZONE := 0.25
 const MOUSE_INDEX := 1000  # índice ficticio para el puntero de ratón
 
 # Medidas de diseño (se escalan con _unit)
-const PAD_RADIUS := 110.0
-const BUTTON_RADIUS := 56.0
-const MARGIN := 36.0
+# En móvil apaisado el viewport (1280x832, stretch "viewport") se reduce ~0.45x,
+# por eso los tamaños de diseño son grandes.
+const PAD_RADIUS := 170.0
+const BUTTON_RADIUS := 92.0
+const MARGIN := 48.0
+const LABEL_SIZE := 24.0
+## Ancho mínimo (en unidades de diseño) para que las zonas táctiles de cruceta y botones no se solapen
+const LAYOUT_WIDTH := 2.0 * MARGIN + 2.35 * PAD_RADIUS + 4.75 * BUTTON_RADIUS + 20.0
 
 var _unit := 1.0
 var _joy_touch := -1
@@ -56,14 +61,15 @@ var button_radius: float:
 ## "expand" es muy alto y los controles de tamaño fijo quedarían diminutos.
 func _layout() -> void:
 	var s := get_viewport_rect().size
-	_unit = clampf(minf(s.x, s.y) / BASE_SHORT_SIDE, 0.8, 2.5)
+	_unit = clampf(minf(minf(s.x, s.y) / BASE_SHORT_SIDE, s.x / LAYOUT_WIDTH), 1.0, 2.5)
 	var m := MARGIN * _unit
 	_joy_center = Vector2(m + pad_radius, s.y - m - pad_radius)
 	var r := button_radius
-	var attack_pos := Vector2(s.x - m - r, s.y - m - r * 1.3)
+	# Dejar sitio debajo para la etiqueta de texto del botón
+	var attack_pos := Vector2(s.x - m - r, s.y - m - r - LABEL_SIZE * _unit * 1.4)
 	_buttons[0].pos = attack_pos
-	_buttons[1].pos = attack_pos + Vector2(-r * 2.5, r * 0.35)
-	_buttons[2].pos = attack_pos + Vector2(-r * 0.35, -r * 2.7)
+	_buttons[1].pos = attack_pos + Vector2(-r * 2.5, r * 0.2)
+	_buttons[2].pos = attack_pos + Vector2(-r * 0.6, -r * 2.75)
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -184,8 +190,8 @@ func _draw_dpad() -> void:
 		var near := c + d * arm
 		var far := c + d * r
 		var rect := PackedVector2Array([near + side * arm, far + side * arm, far - side * arm, near - side * arm])
-		draw_colored_polygon(rect, Color(1, 0.82, 0.3, 0.75) if active else Color(0.15, 0.15, 0.2, 0.7))
-		draw_polyline(_closed(rect), Color(1, 1, 1, 0.55), 2.0 * _unit)
+		draw_colored_polygon(rect, Color(1, 0.82, 0.3, 0.75) if active else Color(0.12, 0.12, 0.16, 0.82))
+		draw_polyline(_closed(rect), Color(1, 1, 1, 0.8), 3.0 * _unit)
 		# Flecha
 		var tip := c + d * (r * 0.9)
 		var base := c + d * (r * 0.55)
@@ -194,74 +200,101 @@ func _draw_dpad() -> void:
 			Color(0.1, 0.1, 0.1) if active else Color(1, 1, 1, 0.95))
 	# Centro
 	var center := PackedVector2Array([c + Vector2(-arm, -arm), c + Vector2(arm, -arm), c + Vector2(arm, arm), c + Vector2(-arm, arm)])
-	draw_colored_polygon(center, Color(0.15, 0.15, 0.2, 0.7))
+	draw_colored_polygon(center, Color(0.12, 0.12, 0.16, 0.82))
 	draw_circle(c + _knob * 0.25, arm * 0.45, Color(1, 1, 1, 0.6 if _joy_touch != -1 else 0.3))
 
 func _draw_button(b: Dictionary) -> void:
 	var r := button_radius
 	var p: Vector2 = b.pos
 	var col: Color = b.color
-	col.a = 0.95 if b.touch != -1 else 0.7
-	draw_circle(p + Vector2(0, 3 * _unit), r, Color(0, 0, 0, 0.35))
+	if b.touch != -1:
+		col = col.lightened(0.25)
+	col.a = 0.92
+	var u := _unit
+	draw_circle(p + Vector2(0, 4 * u), r * 1.04, Color(0, 0, 0, 0.45))  # sombra
 	draw_circle(p, r, col)
-	draw_arc(p, r, 0, TAU, 40, Color(1, 1, 1, 0.75), 3.0 * _unit)
-	var s := r * 0.5
+	draw_arc(p, r - 2.5 * u, 0, TAU, 48, Color.WHITE, 5.0 * u, true)
+	draw_arc(p, r + 1.5 * u, 0, TAU, 48, Color(0, 0, 0, 0.7), 3.0 * u, true)
+	# Iconos: solo líneas, círculos y rectángulos (sin triangulación de polígonos),
+	# blancos con contorno oscuro para que se vean sobre cualquier fondo.
+	var s := r * 0.62
 	match b.id:
 		"attack": _icon_sword(p, s)
 		"interact": _icon_talk(p, s)
 		"chat": _icon_chat(p, s)
-	# Etiqueta de texto debajo (solo ASCII y letras latinas)
+	# Etiqueta de texto debajo (solo ASCII), con contorno
 	var font := ThemeDB.fallback_font
-	var fs := int(15 * _unit)
+	var fs := int(LABEL_SIZE * u)
 	var tw := font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var tp := p + Vector2(-tw * 0.5, r + fs * 1.05)
-	draw_string(font, tp + Vector2(1, 1), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.8))
+	var tp := p + Vector2(-tw * 0.5, r + fs * 1.1)
+	draw_string_outline(font, tp, b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6 * u), Color(0, 0, 0, 0.9))
 	draw_string(font, tp, b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
+const ICON_FG := Color(1, 1, 1)
+const ICON_OUTLINE := Color(0.05, 0.05, 0.08, 0.85)
+
+## Línea gruesa con contorno oscuro
+func _oline(a: Vector2, b: Vector2, w: float, col: Color = ICON_FG) -> void:
+	var o := 3.0 * _unit
+	draw_line(a, b, ICON_OUTLINE, w + o * 2.0)
+	draw_circle(a, (w + o * 2.0) * 0.5, ICON_OUTLINE)
+	draw_circle(b, (w + o * 2.0) * 0.5, ICON_OUTLINE)
+	draw_line(a, b, col, w)
+	draw_circle(a, w * 0.5, col)
+	draw_circle(b, w * 0.5, col)
+
+## Círculo con contorno oscuro
+func _ocircle(c: Vector2, rad: float, col: Color = ICON_FG) -> void:
+	draw_circle(c, rad + 3.0 * _unit, ICON_OUTLINE)
+	draw_circle(c, rad, col)
 
 ## Espada en diagonal: hoja, guarda y empuñadura
 func _icon_sword(p: Vector2, s: float) -> void:
 	var d := Vector2(1, -1).normalized()  # hacia arriba a la derecha
 	var n := d.orthogonal()
-	var hilt := p - d * s * 0.55
-	var tip := p + d * s * 1.15
-	var bw := s * 0.16
-	draw_colored_polygon(PackedVector2Array([hilt + n * bw, tip - d * s * 0.25 + n * bw, tip, tip - d * s * 0.25 - n * bw, hilt - n * bw]), Color(0.93, 0.95, 1.0))
-	draw_line(hilt + n * s * 0.45, hilt - n * s * 0.45, Color(0.95, 0.8, 0.3), s * 0.2)
-	draw_line(hilt, hilt - d * s * 0.5, Color(0.45, 0.28, 0.15), s * 0.2)
-	draw_circle(hilt - d * s * 0.58, s * 0.13, Color(0.95, 0.8, 0.3))
+	var guard := p - d * s * 0.35
+	_oline(guard - d * s * 0.6, guard, s * 0.2, Color(0.55, 0.35, 0.18))  # empuñadura
+	_ocircle(guard - d * s * 0.7, s * 0.15, Color(1.0, 0.82, 0.3))  # pomo
+	_oline(guard, p + d * s * 0.95, s * 0.26)  # hoja
+	_oline(guard + n * s * 0.45, guard - n * s * 0.45, s * 0.2, Color(1.0, 0.82, 0.3))  # guarda
 
 ## Persona con bocadillo: hablar con un NPC
 func _icon_talk(p: Vector2, s: float) -> void:
-	var body := p + Vector2(-s * 0.45, s * 0.35)
-	draw_circle(body + Vector2(0, -s * 0.55), s * 0.3, Color.WHITE)
-	draw_colored_polygon(PackedVector2Array([body + Vector2(-s * 0.5, s * 0.6), body + Vector2(-s * 0.4, -s * 0.1),
-		body + Vector2(s * 0.4, -s * 0.1), body + Vector2(s * 0.5, s * 0.6)]), Color.WHITE)
-	var bub := p + Vector2(s * 0.45, -s * 0.55)
-	_bubble(bub, Vector2(s * 1.0, s * 0.7), Vector2(-1, 1), Color.WHITE)
+	var person := p + Vector2(-s * 0.45, s * 0.2)
+	# cuerpo: media cápsula
+	_oline(person + Vector2(0, s * 0.35), person + Vector2(0, s * 0.75), s * 0.75)
+	_ocircle(person + Vector2(0, -s * 0.2), s * 0.3)
+	var bub := p + Vector2(s * 0.45, -s * 0.5)
+	_bubble(bub, Vector2(s * 1.05, s * 0.75), true)
 	for i in 3:
-		draw_circle(bub + Vector2((i - 1) * s * 0.3, 0), s * 0.09, Color(0.85, 0.65, 0.15))
+		draw_circle(bub + Vector2((i - 1) * s * 0.3, 0), s * 0.1, Color(0.6, 0.42, 0.05))
 
 ## Bocadillo con líneas de texto: abrir el chat
 func _icon_chat(p: Vector2, s: float) -> void:
-	_bubble(p + Vector2(0, -s * 0.15), Vector2(s * 1.6, s * 1.1), Vector2(-1, 1), Color.WHITE)
-	var col := Color(0.22, 0.48, 0.82)
+	var c := p + Vector2(0, -s * 0.15)
+	_bubble(c, Vector2(s * 1.7, s * 1.15), false)
+	var col := Color(0.12, 0.3, 0.6)
 	for i in 3:
-		var y := p.y - s * 0.5 + i * s * 0.32
-		var w := s * (1.0 if i < 2 else 0.6)
-		draw_line(Vector2(p.x - s * 0.5, y), Vector2(p.x - s * 0.5 + w, y), col, s * 0.13)
+		var y := c.y - s * 0.3 + i * s * 0.3
+		var w := s * (1.0 if i < 2 else 0.55)
+		draw_line(Vector2(c.x - s * 0.5, y), Vector2(c.x - s * 0.5 + w, y), col, s * 0.14)
 
-## Bocadillo redondeado de tamaño `size` centrado en `c`, con la cola hacia `tail_dir`
-func _bubble(c: Vector2, size: Vector2, tail_dir: Vector2, col: Color) -> void:
+## Bocadillo redondeado (cápsula) de tamaño `size` centrado en `c`, con cola abajo.
+## Hecho con rectángulos, círculos y líneas para no depender de triangulación.
+func _bubble(c: Vector2, size: Vector2, tail_left: bool) -> void:
 	var h := size * 0.5
-	var rr := minf(h.x, h.y) * 0.5
-	draw_rect(Rect2(c - Vector2(h.x - rr, h.y), Vector2((h.x - rr) * 2, size.y)), col)
-	draw_rect(Rect2(c - Vector2(h.x, h.y - rr), Vector2(size.x, (h.y - rr) * 2)), col)
-	for cx in [-1, 1]:
-		for cy in [-1, 1]:
-			draw_circle(c + Vector2(cx * (h.x - rr), cy * (h.y - rr)), rr, col)
-	var base := c + Vector2(tail_dir.x * h.x * 0.35, h.y * 0.9)
-	draw_colored_polygon(PackedVector2Array([base + Vector2(-rr * 0.5, 0), base + Vector2(rr * 0.5, 0),
-		base + Vector2(tail_dir.x * rr * 0.9, rr * 0.9)]), col)
+	var rr := minf(h.x, h.y) * 0.6
+	var tail_from := c + Vector2((-0.3 if tail_left else -0.25) * size.x, h.y * 0.6)
+	var tail_to := tail_from + Vector2(-rr * 0.7, rr * 0.9)
+	for pass_i in 2:
+		var col := ICON_OUTLINE if pass_i == 0 else ICON_FG
+		var g := 3.0 * _unit if pass_i == 0 else 0.0
+		draw_rect(Rect2(c - Vector2(h.x - rr, h.y + g), Vector2((h.x - rr) * 2, size.y + g * 2)), col)
+		draw_rect(Rect2(c - Vector2(h.x + g, h.y - rr), Vector2(size.x + g * 2, (h.y - rr) * 2)), col)
+		for cx in [-1, 1]:
+			for cy in [-1, 1]:
+				draw_circle(c + Vector2(cx * (h.x - rr), cy * (h.y - rr)), rr + g, col)
+		draw_line(tail_from, tail_to, col, rr * 0.5 + g * 2)
 
 static func _closed(pts: PackedVector2Array) -> PackedVector2Array:
 	var out := pts.duplicate()

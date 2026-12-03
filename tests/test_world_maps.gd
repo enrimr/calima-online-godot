@@ -38,10 +38,21 @@ func _initialize() -> void:
 	var mc := MobileControls.new()
 	root.add_child(mc)
 	await process_frame
+	var vp_rect := Rect2(Vector2.ZERO, mc.get_viewport_rect().size)
+	_check(mc.button_radius >= 90.0 and mc.pad_radius >= 160.0, "controles táctiles grandes")
+	var fits := true
+	for b in mc._buttons:
+		var r: float = mc.button_radius
+		fits = fits and vp_rect.encloses(Rect2(b.pos - Vector2(r, r), Vector2(r, r) * 2.0 + Vector2(0, 30.0 * mc._unit)))
+		fits = fits and b.pos.distance_to(mc._joy_center) > mc.pad_radius * 1.35 + r * 1.25
+		for o in mc._buttons:
+			if o != b:
+				fits = fits and b.pos.distance_to(o.pos) > r * 2.0
+	_check(fits, "botones dentro de pantalla y sin solaparse")
 	var touch := InputEventScreenTouch.new()
 	touch.index = 0
 	touch.pressed = true
-	touch.position = mc._joy_center + Vector2(0, 60)
+	touch.position = mc._joy_center + Vector2(0, mc.pad_radius * 0.6)
 	mc._input(touch)
 	_check(Input.is_action_pressed("move_down"), "tocar joystick abajo pulsa move_down")
 	touch.pressed = false
@@ -61,7 +72,7 @@ func _initialize() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
-	click.position = mc2._joy_center + Vector2(-80, 0)
+	click.position = mc2._joy_center + Vector2(-mc2.pad_radius * 0.6, 0)
 	mc2._input(click)
 	_check(Input.is_action_pressed("move_left"), "sin táctil, el ratón también mueve (izquierda)")
 	click.pressed = false
