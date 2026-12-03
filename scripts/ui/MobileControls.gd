@@ -20,6 +20,7 @@ var _pressed_dir := ""
 var _buttons: Array = [
 	{"id": "attack", "label": "⚔", "action": "attack", "color": Color(0.85, 0.25, 0.2), "touch": -1, "pos": Vector2.ZERO},
 	{"id": "chat", "label": "💬", "action": "", "color": Color(0.25, 0.5, 0.85), "touch": -1, "pos": Vector2.ZERO},
+	{"id": "interact", "label": "🗨", "action": "interact", "color": Color(0.85, 0.7, 0.2), "touch": -1, "pos": Vector2.ZERO},
 ]
 
 ## ¿Mostrar los controles? Dispositivos táctiles, exportaciones móviles o forzado con --touch
@@ -41,6 +42,7 @@ func _layout() -> void:
 	_joy_center = Vector2(MARGIN + JOY_RADIUS, s.y - MARGIN - JOY_RADIUS)
 	_buttons[0].pos = Vector2(s.x - MARGIN - BUTTON_RADIUS, s.y - MARGIN - BUTTON_RADIUS)
 	_buttons[1].pos = _buttons[0].pos + Vector2(-BUTTON_RADIUS * 2.3, BUTTON_RADIUS * 0.4)
+	_buttons[2].pos = _buttons[0].pos + Vector2(-BUTTON_RADIUS * 0.4, -BUTTON_RADIUS * 2.3)
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:

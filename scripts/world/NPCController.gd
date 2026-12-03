@@ -1,0 +1,389 @@
+extends Node2D
+class_name NPCController
+
+## NPCs y enemigos del mapa actual, como en el front web:
+## - NPCs de ciudad del JSON del mapa (comerciantes, banquero...) con diálogo (tecla E / botón 🗨).
+## - Online: NPCs sincronizados del servidor (npc_spawned/moved/hp_changed/died/...).
+## - Offline: enemigos locales según la config "enemies" del mapa, con IA simple
+##   (deambular, perseguir y atacar al jugador).
+
+signal message(text: String, type: String)
+
+const NPCEntityScript = preload("res://scripts/entities/NPCEntity.gd")
+const WANDER_RADIUS := 5
+const MAX_RESPAWN_MS := 60000
+
+var game_state: Node
+var socket_client: Node
+var ui_layer: CanvasLayer
+var rng := RandomNumberGenerator.new()
+var _server_npcs: Array = []  # Última lista de NPCs del servidor (game_joined / map_changed)
+var _respawn_queue: Array = []  # [{at_ms, type, level}] (offline)
+var _respawn_ms := 30000
+var _dialog: PanelContainer = null
+
+func setup(p_ui_layer: CanvasLayer) -> void:
+	ui_layer = p_ui_layer
+	z_index = 5
+	game_state = get_node_or_null("/root/GameState")
+	socket_client = get_node_or_null("/root/SocketClient")
+	if game_state and game_state.is_online and socket_client:
+		var handlers := {
+			"game_joined": func(d): _server_npcs = _arr(d.get("npcs")),
+			"map_changed": _on_map_changed,
+			"npc_spawned": _on_npc_spawned,
+			"npc_respawned": _on_npc_spawned,
+			"npc_moved": _on_npc_moved,
+			"npc_hp_changed": _on_npc_hp_changed,
+			"npc_died": _on_npc_died,
+			"npc_reward": _on_npc_reward,
+			"npc_loot_dropped": _on_npc_loot,
+			"npc_attacked_player": _on_npc_attacked_player,
+			"attack_npc_result": _on_attack_npc_result,
+		}
+		for ev in handlers:
+			socket_client.on(ev, handlers[ev])
+
+func _exit_tree() -> void:
+	if socket_client:
+		socket_client.off_target(self)
+
+static func _arr(v: Variant) -> Array:
+	return v if v is Array else []
+
+# ==================== CARGA DE MAPA ====================
+
+func clear_all() -> void:
+	for n in game_state.npcs + game_state.enemies + game_state.synced_npcs.values():
+		if is_instance_valid(n):
+			n.queue_free()
+	game_state.npcs.clear()
+	game_state.enemies.clear()
+	game_state.synced_npcs.clear()
+	_respawn_queue.clear()
+	close_dialog()
+
+## Llamar tras cargar un mapa (Game.load_map)
+func reload(map_id: String) -> void:
+	clear_all()
+	var data := WorldMaps.get_map(map_id)
+	for n in _arr(data.get("npcs")):
+		if n is Dictionary:
+			var npc = NPCEntityScript.new()
+			npc.setup_town(n)
+			add_child(npc)
+			game_state.npcs.append(npc)
+	if game_state.is_online:
+		_spawn_server_list(_server_npcs)
+		return
+	var cfg = data.get("enemies", {})
+	if data.get("safeZone", false) or not (cfg is Dictionary):
+		return
+	_respawn_ms = mini(int(cfg.get("respawnTime", 30000)), MAX_RESPAWN_MS)
+	for e in EnemyTypes.spawn_plan(cfg, rng):
+		_spawn_local_enemy(e.type, e.level)
+
+func _spawn_local_enemy(type: String, level: int) -> void:
+	var layers: Dictionary = game_state.map_layers
+	var base: Array = layers.get("map", [])
+	if base.is_empty():
+		return
+	var player = game_state.player
+	for attempt in 40:
+		var x := rng.randi_range(1, base[0].size() - 2)
+		var y := rng.randi_range(1, base.size() - 2)
+		if player and abs(x - player.grid_x) + abs(y - player.grid_y) < 8:
+			continue
+		if not WorldMaps.is_walkable(layers, x, y) or _occupied(x, y):
+			continue
+		if not WorldMaps.get_portal_at(layers, x, y).is_empty():
+			continue
+		var e = NPCEntityScript.new()
+		e.setup_enemy(type, level, x, y)
+		e.next_move_ms = Time.get_ticks_msec() + rng.randi_range(0, 1500)
+		add_child(e)
+		game_state.enemies.append(e)
+		return
+
+func _occupied(x: int, y: int) -> bool:
+	if game_state.player and game_state.player.grid_x == x and game_state.player.grid_y == y:
+		return true
+	return game_state.check_enemy_collision(x, y) or game_state.check_npc_collision(x, y)
+
+# ==================== IA OFFLINE ====================
+
+func _process(_delta: float) -> void:
+	if not game_state or game_state.is_online:
+		return
+	var now := Time.get_ticks_msec()
+	for r in _respawn_queue.duplicate():
+		if now >= r.at_ms:
+			_respawn_queue.erase(r)
+			_spawn_local_enemy(r.type, r.level)
+	var player = game_state.player
+	for e in game_state.enemies:
+		if not is_instance_valid(e) or not e.is_alive:
+			continue
+		_think(e, player, now)
+
+func _think(e, player, now: int) -> void:
+	var target_ok: bool = player and player.is_alive and not player.is_ghost
+	var dist := 999
+	if target_ok:
+		dist = abs(player.grid_x - e.grid_x) + abs(player.grid_y - e.grid_y)
+	if target_ok and dist == 1:
+		if now >= e.next_attack_ms:
+			e.next_attack_ms = now + int(e.stats.attack)
+			var dmg := rng.randi_range(int(e.stats.dmg[0]), int(e.stats.dmg[1]))
+			message.emit("⚠️ %s te ataca y te causa %d de daño!" % [e.display_name, dmg], "combat")
+			player.take_damage(dmg, e.display_name)
+			if not player.is_alive:
+				_on_local_player_died(e.display_name)
+		return
+	if now < e.next_move_ms:
+		return
+	e.next_move_ms = now + int(e.stats.move) + rng.randi_range(0, 400)
+	var step := Vector2i.ZERO
+	if target_ok and dist <= EnemyTypes.AGGRO_RANGE:
+		step = step_towards(Vector2i(e.grid_x, e.grid_y), Vector2i(player.grid_x, player.grid_y))
+	elif rng.randf() < 0.5:
+		step = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN][rng.randi_range(0, 3)]
+		var dest := Vector2i(e.grid_x, e.grid_y) + step
+		if abs(dest.x - e.home.x) + abs(dest.y - e.home.y) > WANDER_RADIUS:
+			step = step_towards(Vector2i(e.grid_x, e.grid_y), e.home)
+	_try_step(e, step)
+
+## Paso de una casilla hacia el objetivo (eje con mayor distancia primero)
+static func step_towards(from: Vector2i, to: Vector2i) -> Vector2i:
+	var d := to - from
+	if d == Vector2i.ZERO:
+		return Vector2i.ZERO
+	if abs(d.x) >= abs(d.y):
+		return Vector2i(signi(d.x), 0)
+	return Vector2i(0, signi(d.y))
+
+func _try_step(e, step: Vector2i) -> void:
+	if step == Vector2i.ZERO:
+		return
+	var candidates := [step, Vector2i(step.y, step.x), Vector2i(-step.y, -step.x)]
+	for s in candidates:
+		var x: int = e.grid_x + s.x
+		var y: int = e.grid_y + s.y
+		if WorldMaps.is_walkable(game_state.map_layers, x, y) and not _occupied(x, y) \
+				and WorldMaps.get_portal_at(game_state.map_layers, x, y).is_empty():
+			e.move_to(x, y)
+			return
+
+func _on_local_player_died(killer: String) -> void:
+	message.emit("💀 Has muerto a manos de %s. Resucitarás en la ciudad..." % killer, "error")
+	await get_tree().create_timer(3.0).timeout
+	var game = get_parent()
+	if game and game.has_method("change_map"):
+		game.change_map(WorldMaps.DEFAULT_MAP, -1, -1)
+		var sp: Dictionary = game_state.map_layers.get("spawn", {})
+		if sp.has("x"):
+			var pos := WorldMaps.find_walkable_near(game_state.map_layers, int(sp.x), int(sp.y))
+			game_state.player.set_grid_position(pos.x, pos.y)
+	game_state.player.resurrect()
+	message.emit("⛪ Has resucitado.", "info")
+
+# ==================== COMBATE ====================
+
+## Ataque del jugador a la casilla (x, y). Devuelve true si había un objetivo.
+func attack_at(x: int, y: int) -> bool:
+	var player = game_state.player
+	if game_state.is_online:
+		for iid in game_state.synced_npcs:
+			var n = game_state.synced_npcs[iid]
+			if is_instance_valid(n) and n.is_alive and n.grid_x == x and n.grid_y == y:
+				socket_client.attack_npc(str(iid), player.grid_x, player.grid_y)
+				return true
+		return false
+	var e = game_state.get_enemy_at(x, y)
+	if not e:
+		return false
+	var dmg := rng.randi_range(
+		GameConfig.PlayerConfig.BASE_DAMAGE_MIN + player.level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL,
+		GameConfig.PlayerConfig.BASE_DAMAGE_MAX + player.level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL)
+	e.set_hp(e.hp - dmg)
+	message.emit("⚔️ Atacas a %s y causas %d de daño!" % [e.display_name, dmg], "combat")
+	if e.hp <= 0:
+		_kill_local_enemy(e)
+	return true
+
+func _kill_local_enemy(e) -> void:
+	var player = game_state.player
+	var xp: int = int(e.stats.exp)
+	var gold := rng.randi_range(int(e.stats.gold[0]), int(e.stats.gold[1]))
+	e.die()
+	game_state.enemies.erase(e)
+	get_tree().create_timer(1.0).timeout.connect(e.queue_free)
+	message.emit("💀 ¡Has matado a %s! +%d EXP y %d oro" % [e.display_name, xp, gold], "combat")
+	player.add_experience(xp)
+	player.add_gold(gold)
+	_respawn_queue.append({"at_ms": Time.get_ticks_msec() + _respawn_ms, "type": e.npc_type, "level": e.level})
+
+# ==================== EVENTOS DEL SERVIDOR ====================
+
+func _spawn_server_list(list: Array) -> void:
+	for n in game_state.synced_npcs.values():
+		if is_instance_valid(n):
+			n.queue_free()
+	game_state.synced_npcs.clear()
+	for d in list:
+		if d is Dictionary:
+			_on_npc_spawned(d)
+
+func _on_map_changed(data: Dictionary) -> void:
+	_server_npcs = _arr(data.get("npcs"))
+	_spawn_server_list(_server_npcs)
+
+func _on_npc_spawned(data: Dictionary) -> void:
+	var pos: Dictionary = data.get("position", {}) if data.get("position") is Dictionary else {}
+	if pos.has("map") and str(pos.map) != game_state.current_map:
+		return
+	if data.has("isAlive") and not data.isAlive:
+		return
+	var iid := str(data.get("instanceId", ""))
+	var existing = game_state.synced_npcs.get(iid)
+	if is_instance_valid(existing):
+		existing.queue_free()
+	var npc = NPCEntityScript.new()
+	npc.setup_synced(data)
+	add_child(npc)
+	game_state.synced_npcs[iid] = npc
+
+func _on_npc_moved(data: Dictionary) -> void:
+	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
+	var pos = data.get("position", {})
+	if is_instance_valid(npc) and pos is Dictionary:
+		npc.move_to(int(pos.get("x", npc.grid_x)), int(pos.get("y", npc.grid_y)))
+
+func _on_npc_hp_changed(data: Dictionary) -> void:
+	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
+	if is_instance_valid(npc):
+		npc.set_hp(int(data.get("hp", npc.hp)), int(data.get("maxHp", npc.max_hp)))
+
+func _on_npc_died(data: Dictionary) -> void:
+	var iid := str(data.get("instanceId", ""))
+	var npc = game_state.synced_npcs.get(iid)
+	if is_instance_valid(npc):
+		npc.die()
+		game_state.synced_npcs.erase(iid)
+		get_tree().create_timer(1.0).timeout.connect(npc.queue_free)
+
+func _on_npc_reward(data: Dictionary) -> void:
+	var parts: Array = []
+	if int(data.get("experience", 0)) > 0:
+		parts.append("%d EXP" % int(data.experience))
+	if int(data.get("gold", 0)) > 0:
+		parts.append("%d oro" % int(data.gold))
+	if parts.is_empty():
+		return
+	var text := "💰 Has recibido " + " y ".join(parts)
+	if data.get("wasKiller", false):
+		text += " (¡Golpe final!)"
+	message.emit(text, "info")
+
+func _on_npc_loot(data: Dictionary) -> void:
+	var names: Array = []
+	for it in _arr(data.get("items")):
+		if it is Dictionary:
+			names.append("%sx Item#%s" % [str(it.get("amount", 1)), str(it.get("itemId", "?"))])
+	if not names.is_empty():
+		message.emit("📦 Items dropeados: " + ", ".join(names), "info")
+
+func _on_npc_attacked_player(data: Dictionary) -> void:
+	var dmg := int(data.get("damage", 0))
+	message.emit("⚠️ %s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
+	var player = game_state.player
+	if player and player.is_alive:
+		player.hp = maxi(0, player.hp - dmg)
+		player.hp_changed.emit(player.hp, player.max_hp)
+
+func _on_attack_npc_result(data: Dictionary) -> void:
+	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
+	var npc_name: String = npc.display_name if is_instance_valid(npc) else "NPC"
+	if data.get("success", false):
+		message.emit("⚔️ Atacas a %s y causas %d de daño!" % [npc_name, int(data.get("damage", 0))], "combat")
+		if data.get("npcDied", false):
+			message.emit("💀 ¡Has matado a %s!" % npc_name, "combat")
+	else:
+		message.emit("❌ %s" % str(data.get("message", data.get("error", "No puedes atacar"))), "warning")
+
+# ==================== DIÁLOGOS ====================
+
+## NPC de ciudad en (x, y) o adyacente al jugador mirando a (x, y)
+func town_npc_at(x: int, y: int):
+	for n in game_state.npcs:
+		if is_instance_valid(n) and n.grid_x == x and n.grid_y == y:
+			return n
+	return null
+
+func interact(x: int, y: int) -> bool:
+	var npc = town_npc_at(x, y)
+	if not npc:
+		# Como en el web: también vale hablar con un NPC adyacente aunque no estés mirándolo
+		var p = game_state.player
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			npc = town_npc_at(p.grid_x + d.x, p.grid_y + d.y)
+			if npc:
+				break
+	if not npc:
+		return false
+	open_dialog(npc)
+	return true
+
+func open_dialog(npc) -> void:
+	close_dialog()
+	var greeting := str(npc.dialogue.get("greeting", "..."))
+	message.emit("🗨 %s: %s" % [npc.display_name, greeting], "info")
+	if not ui_layer:
+		return
+	_dialog = PanelContainer.new()
+	_dialog.name = "NPCDialog"
+	_dialog.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_dialog.position = Vector2(get_viewport_rect().size.x * 0.5 - 180, 90)
+	_dialog.custom_minimum_size = Vector2(360, 0)
+	var box := VBoxContainer.new()
+	_dialog.add_child(box)
+	var title := Label.new()
+	title.text = npc.display_name
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_color_override("font_color", Color("ffd34d"))
+	box.add_child(title)
+	var text := Label.new()
+	text.text = greeting
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(text)
+	var row := HFlowContainer.new()
+	box.add_child(row)
+	for key in npc.dialogue:
+		if key == "greeting" or key == "farewell":
+			continue
+		var b := Button.new()
+		b.text = str(key).capitalize()
+		b.pressed.connect(func(): text.text = str(npc.dialogue[key]))
+		row.add_child(b)
+	var close := Button.new()
+	close.text = "Adiós"
+	close.pressed.connect(func():
+		message.emit("🗨 %s: %s" % [npc.display_name, str(npc.dialogue.get("farewell", "¡Hasta luego!"))], "info")
+		close_dialog())
+	row.add_child(close)
+	ui_layer.add_child(_dialog)
+
+func close_dialog() -> void:
+	if is_instance_valid(_dialog):
+		_dialog.queue_free()
+	_dialog = null
+
+## Cierra el diálogo si el jugador se aleja del NPC
+func on_player_moved(x: int, y: int) -> void:
+	if is_instance_valid(_dialog):
+		var near := false
+		for n in game_state.npcs:
+			if is_instance_valid(n) and abs(n.grid_x - x) + abs(n.grid_y - y) <= 2:
+				near = true
+		if not near:
+			close_dialog()

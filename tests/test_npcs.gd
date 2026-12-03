@@ -1,0 +1,92 @@
+extends SceneTree
+
+## Tests headless de NPCs, enemigos, techos y diálogos (paridad con el front web).
+## Ejecutar: godot --headless --path . --script res://tests/test_npcs.gd
+
+var failures := 0
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		print("  ✓ ", label)
+	else:
+		failures += 1
+		printerr("  ✗ ", label)
+
+func _initialize() -> void:
+	await process_frame
+	print("EnemyTypes")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var cfg: Dictionary = WorldMaps.get_map("dark_forest_center").enemies
+	var plan := EnemyTypes.spawn_plan(cfg, rng)
+	_check(plan.size() > 0 and plan.size() <= EnemyTypes.MAX_PER_MAP, "plan de spawn limitado (%d)" % plan.size())
+	_check(EnemyTypes.spawn_plan({"enabled": false}, rng).is_empty(), "mapa sin enemigos no genera spawns")
+	_check(EnemyTypes.scaled("wolf", 3).hp > EnemyTypes.get_stats("wolf").hp, "stats escalan con el nivel")
+	for map_id in WorldMaps.list_maps():
+		var c = WorldMaps.get_map(map_id).get("enemies", {})
+		if c is Dictionary:
+			for t in c.get("types", []):
+				_check(EnemyTypes.STATS.has(t.type), "%s: tipo %s definido" % [map_id, t.type])
+	_check(NPCController.step_towards(Vector2i(0, 0), Vector2i(3, 1)) == Vector2i.RIGHT, "persecución: eje mayor primero")
+
+	print("Techos")
+	var city := WorldMaps.build_layers("newbie_city")
+	var roofs := RoofRenderer.new()
+	roofs.set_layers(city)
+	_check(roofs.buildings.size() >= 4, "newbie_city tiene edificios con techo (%d)" % roofs.buildings.size())
+	_check(roofs.building_at(7, 7) >= 0, "dentro de un edificio se oculta su techo")
+	_check(roofs.building_at(int(city.spawn.x), int(city.spawn.y)) == -1, "en la calle se ven los techos")
+	roofs.free()
+
+	print("Juego offline")
+	var gs = root.get_node_or_null("GameState")
+	gs.is_online = false
+	gs.current_map = "newbie_city"
+	var game = load("res://scripts/core/Game.gd").new()
+	root.add_child(game)
+	await process_frame
+	_check(gs.npcs.size() == WorldMaps.get_map("newbie_city").npcs.size(), "NPCs de ciudad colocados (%d)" % gs.npcs.size())
+	_check(gs.enemies.is_empty(), "sin enemigos en zona segura")
+	var banker = gs.npcs[0]
+	_check(gs.check_npc_collision(banker.grid_x, banker.grid_y), "los NPCs bloquean el paso")
+	gs.player.set_grid_position(banker.grid_x, banker.grid_y + 1)
+	_check(game.npc_controller.interact(banker.grid_x, banker.grid_y), "hablar con el banquero")
+	_check(game.ui_layer.get_node_or_null("NPCDialog") != null, "se abre el diálogo")
+	game.npc_controller.close_dialog()
+
+	game.load_map("dark_forest_center", -1, -1, true)
+	_check(gs.enemies.size() > 0, "enemigos locales en dark_forest_center (%d)" % gs.enemies.size())
+	var e = gs.enemies[0]
+	var free_spot := Vector2i(-1, -1)
+	for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		if gs.is_walkable(e.grid_x + d.x, e.grid_y + d.y) and not game.npc_controller._occupied(e.grid_x + d.x, e.grid_y + d.y):
+			free_spot = Vector2i(e.grid_x + d.x, e.grid_y + d.y)
+			break
+	gs.player.set_grid_position(free_spot.x, free_spot.y)
+	var gold_before: int = gs.player.gold
+	var hits := 0
+	while e.is_alive and hits < 200:
+		game.npc_controller.attack_at(e.grid_x, e.grid_y)
+		hits += 1
+	_check(not e.is_alive and gs.player.gold > gold_before, "matar un enemigo da oro (%d golpes)" % hits)
+	_check(not gs.enemies.has(e), "el enemigo muerto sale de la lista")
+
+	print("Eventos de NPCs del servidor")
+	var nc = game.npc_controller
+	nc._on_npc_spawned({"instanceId": "n1", "name": "Lobo Salvaje", "position": {"x": 5, "y": 5, "map": gs.current_map},
+		"stats": {"hp": 40, "maxHp": 40, "level": 3}, "behavior": {"hostile": true}, "isAlive": true})
+	nc._on_npc_spawned({"instanceId": "n2", "name": "Otro", "position": {"x": 6, "y": 6, "map": "otro_mapa"}, "stats": {"hp": 1, "maxHp": 1}})
+	_check(gs.synced_npcs.has("n1") and not gs.synced_npcs.has("n2"), "npc_spawned solo añade NPCs del mapa actual")
+	nc._on_npc_moved({"instanceId": "n1", "position": {"x": 6, "y": 5}})
+	_check(gs.synced_npcs.n1.grid_x == 6 and gs.check_npc_collision(6, 5), "npc_moved actualiza posición y colisión")
+	nc._on_npc_hp_changed({"instanceId": "n1", "hp": 10, "maxHp": 40})
+	_check(gs.synced_npcs.n1.hp == 10, "npc_hp_changed actualiza la vida")
+	nc._on_npc_died({"instanceId": "n1"})
+	_check(not gs.synced_npcs.has("n1"), "npc_died elimina el NPC")
+	nc._on_map_changed({"newMap": gs.current_map, "npcs": [{"instanceId": "n3", "name": "Goblin", "position": {"x": 7, "y": 7, "map": gs.current_map}, "stats": {"hp": 5, "maxHp": 5}}]})
+	_check(gs.synced_npcs.size() == 1 and gs.synced_npcs.has("n3"), "map_changed reemplaza la lista de NPCs")
+	game.queue_free()
+	await process_frame
+
+	print("OK (%d fallos)" % failures if failures == 0 else "FALLOS: %d" % failures)
+	quit(1 if failures > 0 else 0)
