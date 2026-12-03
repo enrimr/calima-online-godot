@@ -260,11 +260,28 @@ func _setup_multiplayer() -> void:
 			func(text: String, type: String): chat_box.add_message("Sistema", text, type))
 		chat_box.multiplayer_manager = multiplayer_manager
 	# El servidor manda el mapa/posición guardados: recargar ese mapa
-	multiplayer_manager.game_joined.connect(func(_data):
-		if not load_map(game_state.current_map):
-			_system_message("🚧 El mapa %s no está disponible en este cliente." % game_state.current_map, "warning"))
+	multiplayer_manager.game_joined.connect(_on_online_game_joined)
 	multiplayer_manager.setup(self, _online_character_id)
 	print("🌐 Multijugador inicializado")
+
+## Al entrar online: sincronizar mapas con el servidor (maestro) y cargar el mapa guardado
+func _on_online_game_joined(data: Dictionary) -> void:
+	await _sync_server_maps(str(data.get("mapsVersion", "")))
+	if not load_map(game_state.current_map):
+		_system_message("🚧 El mapa %s no está disponible en este cliente." % game_state.current_map, "warning")
+
+func _sync_server_maps(expected_version: String) -> void:
+	var api = get_node_or_null("/root/ApiClient")
+	var base_url: String = api.get_base_url() if api else "http://localhost:3000/api"
+	var map_sync := MapSync.new()
+	map_sync.name = "MapSync"
+	add_child(map_sync)
+	var result: Dictionary = await map_sync.sync_maps(base_url, expected_version)
+	map_sync.queue_free()
+	if result.has("error"):
+		_system_message("⚠️ No se pudieron comprobar los mapas del servidor; se usan los locales.", "warning")
+	elif not result.downloaded.is_empty():
+		_system_message("🗺️ %d mapa(s) actualizado(s) desde el servidor." % result.downloaded.size(), "info")
 
 func _setup_game_menu() -> void:
 	# Cargar script del menú

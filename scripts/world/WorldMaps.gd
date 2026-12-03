@@ -3,11 +3,15 @@ class_name WorldMaps
 
 ## Mapas del mundo compartidos con el servidor.
 ## Los JSON de res://data/maps/ son copia de calima-online-server/src/data/maps/
+## (respaldo offline). En partidas online MapSync descarga del servidor los mapas
+## nuevos/modificados a user://server_maps/, que tienen prioridad.
 ## (misma fuente que usa el MapManager del servidor para validar movimientos).
 ## Las reglas de colisión replican MapManager.isWalkable para que el servidor
 ## no rechace movimientos que el cliente da por buenos.
 
 const MAPS_DIR := "res://data/maps"
+## Mapas descargados del servidor (maestro). Tienen prioridad sobre los empaquetados.
+const SERVER_MAPS_DIR := "user://server_maps"
 const DEFAULT_MAP := "newbie_city"
 
 # Igual que MapManager.WALKABLE_TILES / BLOCKED_TILES en el servidor
@@ -21,7 +25,9 @@ static var _cache: Dictionary = {}
 static func get_map(map_id: String) -> Dictionary:
 	if _cache.has(map_id):
 		return _cache[map_id]
-	var path := "%s/%s.json" % [MAPS_DIR, map_id]
+	var path := "%s/%s.json" % [SERVER_MAPS_DIR, map_id]
+	if not FileAccess.file_exists(path):
+		path = "%s/%s.json" % [MAPS_DIR, map_id]
 	if not FileAccess.file_exists(path):
 		return {}
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -36,14 +42,23 @@ static func has_map(map_id: String) -> bool:
 
 static func list_maps() -> Array:
 	var ids: Array = []
-	var dir := DirAccess.open(MAPS_DIR)
-	if dir:
-		for f in dir.get_files():
-			# En exportaciones web los ficheros pueden aparecer con sufijo .remap/.import
-			if f.ends_with(".json"):
-				ids.append(f.get_basename())
+	for dir_path in [SERVER_MAPS_DIR, MAPS_DIR]:
+		var dir := DirAccess.open(dir_path)
+		if dir:
+			for f in dir.get_files():
+				# En exportaciones web los ficheros pueden aparecer con sufijo .remap/.import
+				# index.json es el índice de la caché de mapas del servidor, no un mapa
+				if f.ends_with(".json") and f != "index.json" and not ids.has(f.get_basename()):
+					ids.append(f.get_basename())
 	ids.sort()
 	return ids
+
+## Invalida la caché en memoria (tras descargar mapas nuevos del servidor)
+static func clear_cache(map_id: String = "") -> void:
+	if map_id.is_empty():
+		_cache.clear()
+	else:
+		_cache.erase(map_id)
 
 ## Convierte los datos del servidor al formato que usa GameState
 ## (enteros, capas con tamaño uniforme)
