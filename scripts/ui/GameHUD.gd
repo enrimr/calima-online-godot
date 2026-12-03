@@ -1,0 +1,83 @@
+extends Control
+
+## HUD compacto arriba a la izquierda: barras de vida y maná + nivel, oro, mapa y posición.
+## Dibujado con primitivas (sin emojis ni iconos de fuente) y escalado con UIScale para
+## que se lea en el móvil. No captura toques (mouse_filter IGNORE).
+
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+
+const BASE_WIDTH := 300.0
+const BAR_H := 20.0
+const FONT := 14.0
+const PAD := 8.0
+
+var ui_scale := 1.0
+var hp := 0
+var max_hp := 1
+var mana := 0
+var max_mana := 1
+var level := 1
+var gold := 0
+var map_name := ""
+var grid := Vector2i.ZERO
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+func _layout() -> void:
+	ui_scale = UIScale.factor(get_viewport_rect().size)
+	var vp := get_viewport_rect().size
+	var f := ui_scale
+	var w := minf(BASE_WIDTH * f, vp.x * 0.5)
+	var h := PAD * f * 4 + BAR_H * f * 2 + FONT * f * 1.3
+	position = Vector2(UIScale.MARGIN * f, UIScale.MARGIN * f)
+	size = Vector2(w, h)
+	queue_redraw()
+
+## Borde inferior del HUD (en píxeles de viewport) para colocar debajo el chat/diálogos
+func bottom_y() -> float:
+	return position.y + size.y
+
+func update_stats(p_hp: int, p_max_hp: int, p_mana: int, p_max_mana: int, p_level: int, p_gold: int, p_map: String, p_grid: Vector2i) -> void:
+	if [p_hp, p_max_hp, p_mana, p_max_mana, p_level, p_gold, p_map, p_grid] == [hp, max_hp, mana, max_mana, level, gold, map_name, grid]:
+		return
+	hp = p_hp; max_hp = maxi(p_max_hp, 1); mana = p_mana; max_mana = maxi(p_max_mana, 1)
+	level = p_level; gold = p_gold; map_name = p_map; grid = p_grid
+	queue_redraw()
+
+## Texto de la línea inferior (también usado por los tests)
+func info_text() -> String:
+	return "Nv %d   Oro %d   %s (%d, %d)" % [level, gold, map_name, grid.x, grid.y]
+
+func _draw() -> void:
+	var f := ui_scale
+	var font := ThemeDB.fallback_font
+	draw_style_box(_panel_style(f), Rect2(Vector2.ZERO, size))
+	var x := PAD * f
+	var w := size.x - PAD * f * 2
+	var y := PAD * f
+	_bar(Rect2(x, y, w, BAR_H * f), float(hp) / max_hp, Color(0.78, 0.16, 0.16), "Vida %d/%d" % [hp, max_hp], font, f)
+	y += BAR_H * f + PAD * f
+	_bar(Rect2(x, y, w, BAR_H * f), float(mana) / max_mana, Color(0.2, 0.42, 0.9), "Mana %d/%d" % [mana, max_mana], font, f)
+	y += BAR_H * f + PAD * f
+	var fs := UIScale.font(FONT, f)
+	draw_string(font, Vector2(x, y + fs), info_text(), HORIZONTAL_ALIGNMENT_LEFT, w, fs, Color(0.95, 0.9, 0.78))
+
+func _bar(r: Rect2, pct: float, col: Color, label: String, font: Font, f: float) -> void:
+	draw_rect(r, Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(pct, 0.0, 1.0), r.size.y)), col)
+	draw_rect(r, Color(1, 1, 1, 0.5), false, maxf(1.0, f))
+	var fs := UIScale.font(FONT * 0.9, f)
+	var tp := r.position + Vector2(4 * f, r.size.y * 0.5 + fs * 0.36)
+	draw_string_outline(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fs, int(3 * f), Color(0, 0, 0, 0.9))
+	draw_string(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fs, Color.WHITE)
+
+static func _panel_style(f: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.12, 0.72)
+	sb.border_color = Color(0.83, 0.69, 0.22, 0.8)
+	sb.set_border_width_all(int(maxf(1.0, 2.0 * f)))
+	sb.set_corner_radius_all(int(6 * f))
+	return sb
