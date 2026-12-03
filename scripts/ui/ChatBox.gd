@@ -359,13 +359,7 @@ func _create_message_label(from: String, message: String, type: String, custom_c
 
 func _format_message_text(text: String) -> String:
 	"""Formatear texto del mensaje (emojis, links, etc)"""
-	# Reemplazar emojis simples
-	text = text.replace(":)", "😊")
-	text = text.replace(":(", "😢")
-	text = text.replace(":D", "😄")
-	text = text.replace(":P", "😛")
-	text = text.replace(";)", "😉")
-	text = text.replace("<3", "❤️")
+	# Sin emojis: se muestran tal cual para evitar símbolos que no todos los sistemas renderizan
 	
 	return text
 

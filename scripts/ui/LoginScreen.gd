@@ -464,7 +464,7 @@ func _add_class_selection(parent: VBoxContainer) -> void:
 	for class_key in CharacterCustomization.CLASSES.keys():
 		var class_data = CharacterCustomization.CLASSES[class_key]
 		var button = Button.new()
-		button.text = "%s %s" % [class_data.icon, class_data.name]
+		button.text = str(class_data.name)
 		button.custom_minimum_size = Vector2(150, 50)
 		button.toggle_mode = true
 		button.pressed.connect(func(): _select_class(class_data.id, button))
@@ -483,7 +483,7 @@ func _add_race_selection(parent: VBoxContainer) -> void:
 	for race_key in CharacterCustomization.RACES.keys():
 		var race_data = CharacterCustomization.RACES[race_key]
 		var button = Button.new()
-		button.text = "%s %s" % [race_data.icon, race_data.name]
+		button.text = str(race_data.name)
 		button.custom_minimum_size = Vector2(150, 50)
 		button.toggle_mode = true
 		button.pressed.connect(func(): _select_race(race_data.id, button))

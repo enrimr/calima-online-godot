@@ -141,11 +141,11 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 	if _transitioning or target_map == game_state.current_map and tx < 0:
 		return
 	if not WorldMaps.has_map(target_map):
-		_system_message("🚧 %s aún no está disponible." % target_map, "warning")
+		_system_message("%s aún no está disponible." % target_map, "warning")
 		return
 	_transitioning = true
 	if load_map(target_map, tx, ty):
-		_system_message("🗺️ Has llegado a %s" % game_state.map_layers.name, "info")
+		_system_message("Has llegado a %s" % game_state.map_layers.name, "info")
 		var socket_client = get_node_or_null("/root/SocketClient")
 		if game_state.is_online and socket_client and socket_client.is_connected_to_server():
 			socket_client.sync_player_position(game_state.player.grid_x, game_state.player.grid_y, target_map)
@@ -288,7 +288,7 @@ func _setup_multiplayer() -> void:
 func _on_online_game_joined(data: Dictionary) -> void:
 	await _sync_server_maps(str(data.get("mapsVersion", "")))
 	if not load_map(game_state.current_map):
-		_system_message("🚧 El mapa %s no está disponible en este cliente." % game_state.current_map, "warning")
+		_system_message("El mapa %s no está disponible en este cliente." % game_state.current_map, "warning")
 
 func _sync_server_maps(expected_version: String) -> void:
 	var api = get_node_or_null("/root/ApiClient")
@@ -299,9 +299,9 @@ func _sync_server_maps(expected_version: String) -> void:
 	var result: Dictionary = await map_sync.sync_maps(base_url, expected_version)
 	map_sync.queue_free()
 	if result.has("error"):
-		_system_message("⚠️ No se pudieron comprobar los mapas del servidor; se usan los locales.", "warning")
+		_system_message("No se pudieron comprobar los mapas del servidor; se usan los locales.", "warning")
 	elif not result.downloaded.is_empty():
-		_system_message("🗺️ %d mapa(s) actualizado(s) desde el servidor." % result.downloaded.size(), "info")
+		_system_message("%d mapa(s) actualizado(s) desde el servidor." % result.downloaded.size(), "info")
 
 func _setup_game_menu() -> void:
 	# Cargar script del menú
@@ -323,7 +323,7 @@ func _add_menu_button() -> void:
 	# Crear botón de menú en la esquina superior derecha
 	var menu_button = Button.new()
 	menu_button.name = "MenuButton"
-	menu_button.text = "☰ MENÚ"
+	menu_button.text = "MENÚ"
 	menu_button.position = Vector2(get_viewport().size.x - 120, 10)
 	menu_button.custom_minimum_size = Vector2(110, 40)
 	menu_button.add_theme_font_size_override("font_size", 16)
@@ -410,8 +410,8 @@ func _on_quit_to_login_requested() -> void:
 	# Volver a la pantalla de login (que detectará sesión y mostrará personajes)
 	get_tree().change_scene_to_file("res://scenes/LoginScreen.tscn")
 
-func _setup_mobile_controls() -> void:
-	if not MobileControls.should_show():
+func _setup_mobile_controls(force: bool = false) -> void:
+	if mobile_controls or (not force and not MobileControls.should_show()):
 		return
 	mobile_controls = MobileControls.new()
 	mobile_controls.name = "MobileControls"
@@ -428,6 +428,11 @@ func _on_mobile_chat_requested() -> void:
 		chat_box.show_chat()
 		chat_box.toggle_chat_focus()
 
+## Si el navegador no anunció pantalla táctil, mostrar los controles al primer toque
+func _input(event: InputEvent) -> void:
+	if mobile_controls == null and event is InputEventScreenTouch and event.pressed:
+		_setup_mobile_controls(true)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack"):
 		_attack_in_front()
@@ -436,7 +441,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if p:
 			var t: Vector2 = Vector2(p.grid_x, p.grid_y) + p.heading_to_vector()
 			if not npc_controller.interact(int(t.x), int(t.y)):
-				_system_message("🗨 No hay nadie con quien hablar.", "info")
+				_system_message("No hay nadie con quien hablar.", "info")
 
 ## Ataque cuerpo a cuerpo a la casilla de enfrente (jugadores online y NPCs del servidor)
 func _attack_in_front() -> void:
@@ -457,12 +462,12 @@ func _attack_in_front() -> void:
 			if is_instance_valid(op) and op.grid_x == int(target.x) and op.grid_y == int(target.y):
 				player.last_attack_time = now
 				socket_client.attack_player(str(sid), player.grid_x, player.grid_y)
-				_system_message("⚔️ Atacas a %s" % op.username, "combat")
+				_system_message("Atacas a %s" % op.username, "combat")
 				return
 	elif game_state.is_online:
-		_system_message("⚠️ Sin conexión con el servidor.", "warning")
+		_system_message("Sin conexión con el servidor.", "warning")
 		return
 	if npc_controller.attack_at(int(target.x), int(target.y)):
 		player.last_attack_time = now
 		return
-	_system_message("⚔️ No hay nadie a quien atacar.", "info")
+	_system_message("No hay nadie a quien atacar.", "info")

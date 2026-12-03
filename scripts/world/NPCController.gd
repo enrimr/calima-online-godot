@@ -2,7 +2,7 @@ extends Node2D
 class_name NPCController
 
 ## NPCs y enemigos del mapa actual, como en el front web:
-## - NPCs de ciudad del JSON del mapa (comerciantes, banquero...) con diálogo (tecla E / botón 🗨).
+## - NPCs de ciudad del JSON del mapa (comerciantes, banquero...) con diálogo (tecla E / botón Hablar).
 ## - Online: NPCs sincronizados del servidor (npc_spawned/moved/hp_changed/died/...).
 ## - Offline: enemigos locales según la config "enemies" del mapa, con IA simple
 ##   (deambular, perseguir y atacar al jugador).
@@ -135,7 +135,7 @@ func _think(e, player, now: int) -> void:
 		if now >= e.next_attack_ms:
 			e.next_attack_ms = now + int(e.stats.attack)
 			var dmg := rng.randi_range(int(e.stats.dmg[0]), int(e.stats.dmg[1]))
-			message.emit("⚠️ %s te ataca y te causa %d de daño!" % [e.display_name, dmg], "combat")
+			message.emit("%s te ataca y te causa %d de daño!" % [e.display_name, dmg], "combat")
 			player.take_damage(dmg, e.display_name)
 			if not player.is_alive:
 				_on_local_player_died(e.display_name)
@@ -175,7 +175,7 @@ func _try_step(e, step: Vector2i) -> void:
 			return
 
 func _on_local_player_died(killer: String) -> void:
-	message.emit("💀 Has muerto a manos de %s. Resucitarás en la ciudad..." % killer, "error")
+	message.emit("Has muerto a manos de %s. Resucitarás en la ciudad..." % killer, "error")
 	await get_tree().create_timer(3.0).timeout
 	var game = get_parent()
 	if game and game.has_method("change_map"):
@@ -185,7 +185,7 @@ func _on_local_player_died(killer: String) -> void:
 			var pos := WorldMaps.find_walkable_near(game_state.map_layers, int(sp.x), int(sp.y))
 			game_state.player.set_grid_position(pos.x, pos.y)
 	game_state.player.resurrect()
-	message.emit("⛪ Has resucitado.", "info")
+	message.emit("Has resucitado.", "info")
 
 # ==================== COMBATE ====================
 
@@ -206,7 +206,7 @@ func attack_at(x: int, y: int) -> bool:
 		GameConfig.PlayerConfig.BASE_DAMAGE_MIN + player.level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL,
 		GameConfig.PlayerConfig.BASE_DAMAGE_MAX + player.level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL)
 	e.set_hp(e.hp - dmg)
-	message.emit("⚔️ Atacas a %s y causas %d de daño!" % [e.display_name, dmg], "combat")
+	message.emit("Atacas a %s y causas %d de daño!" % [e.display_name, dmg], "combat")
 	if e.hp <= 0:
 		_kill_local_enemy(e)
 	return true
@@ -218,7 +218,7 @@ func _kill_local_enemy(e) -> void:
 	e.die()
 	game_state.enemies.erase(e)
 	get_tree().create_timer(1.0).timeout.connect(e.queue_free)
-	message.emit("💀 ¡Has matado a %s! +%d EXP y %d oro" % [e.display_name, xp, gold], "combat")
+	message.emit("¡Has matado a %s! +%d EXP y %d oro" % [e.display_name, xp, gold], "combat")
 	player.add_experience(xp)
 	player.add_gold(gold)
 	_respawn_queue.append({"at_ms": Time.get_ticks_msec() + _respawn_ms, "type": e.npc_type, "level": e.level})
@@ -280,7 +280,7 @@ func _on_npc_reward(data: Dictionary) -> void:
 		parts.append("%d oro" % int(data.gold))
 	if parts.is_empty():
 		return
-	var text := "💰 Has recibido " + " y ".join(parts)
+	var text := "Has recibido " + " y ".join(parts)
 	if data.get("wasKiller", false):
 		text += " (¡Golpe final!)"
 	message.emit(text, "info")
@@ -291,11 +291,11 @@ func _on_npc_loot(data: Dictionary) -> void:
 		if it is Dictionary:
 			names.append("%sx Item#%s" % [str(it.get("amount", 1)), str(it.get("itemId", "?"))])
 	if not names.is_empty():
-		message.emit("📦 Items dropeados: " + ", ".join(names), "info")
+		message.emit("Items dropeados: " + ", ".join(names), "info")
 
 func _on_npc_attacked_player(data: Dictionary) -> void:
 	var dmg := int(data.get("damage", 0))
-	message.emit("⚠️ %s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
+	message.emit("%s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
 	var player = game_state.player
 	if player and player.is_alive:
 		player.hp = maxi(0, player.hp - dmg)
@@ -305,11 +305,11 @@ func _on_attack_npc_result(data: Dictionary) -> void:
 	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
 	var npc_name: String = npc.display_name if is_instance_valid(npc) else "NPC"
 	if data.get("success", false):
-		message.emit("⚔️ Atacas a %s y causas %d de daño!" % [npc_name, int(data.get("damage", 0))], "combat")
+		message.emit("Atacas a %s y causas %d de daño!" % [npc_name, int(data.get("damage", 0))], "combat")
 		if data.get("npcDied", false):
-			message.emit("💀 ¡Has matado a %s!" % npc_name, "combat")
+			message.emit("¡Has matado a %s!" % npc_name, "combat")
 	else:
-		message.emit("❌ %s" % str(data.get("message", data.get("error", "No puedes atacar"))), "warning")
+		message.emit("%s" % str(data.get("message", data.get("error", "No puedes atacar"))), "warning")
 
 # ==================== DIÁLOGOS ====================
 
@@ -336,8 +336,10 @@ func interact(x: int, y: int) -> bool:
 
 func open_dialog(npc) -> void:
 	close_dialog()
+	if game_state and game_state.player:
+		npc.face_towards(game_state.player.grid_x, game_state.player.grid_y)
 	var greeting := str(npc.dialogue.get("greeting", "..."))
-	message.emit("🗨 %s: %s" % [npc.display_name, greeting], "info")
+	message.emit("%s: %s" % [npc.display_name, greeting], "info")
 	if not ui_layer:
 		return
 	_dialog = PanelContainer.new()
@@ -368,7 +370,7 @@ func open_dialog(npc) -> void:
 	var close := Button.new()
 	close.text = "Adiós"
 	close.pressed.connect(func():
-		message.emit("🗨 %s: %s" % [npc.display_name, str(npc.dialogue.get("farewell", "¡Hasta luego!"))], "info")
+		message.emit("%s: %s" % [npc.display_name, str(npc.dialogue.get("farewell", "¡Hasta luego!"))], "info")
 		close_dialog())
 	row.add_child(close)
 	ui_layer.add_child(_dialog)
