@@ -5,6 +5,8 @@ extends Node2D
 
 @onready var game_state  # No tipar explícitamente (es autoload)
 var map_renderer: MapRenderer
+var roof_renderer: RoofRenderer
+var npc_controller: NPCController
 var mobile_controls: Control = null
 var _transitioning := false
 @onready var camera: Camera2D
@@ -63,6 +65,17 @@ func _setup_nodes() -> void:
 	map_renderer = MapRenderer.new()
 	map_renderer.name = "MapRenderer"
 	add_child(map_renderer)
+
+	# NPCs de ciudad, enemigos (offline) y NPCs del servidor (online)
+	npc_controller = NPCController.new()
+	npc_controller.name = "NPCs"
+	add_child(npc_controller)
+
+	# Techos de los edificios por encima del jugador (z 10)
+	roof_renderer = RoofRenderer.new()
+	roof_renderer.name = "Roofs"
+	roof_renderer.z_index = 15
+	add_child(roof_renderer)
 	
 	# Crear cámara
 	camera = Camera2D.new()
@@ -73,6 +86,8 @@ func _setup_nodes() -> void:
 	ui_layer = CanvasLayer.new()
 	ui_layer.name = "UI"
 	add_child(ui_layer)
+	npc_controller.setup(ui_layer)
+	npc_controller.message.connect(_system_message)
 
 func _generate_initial_map() -> void:
 	var map_id: String = game_state.current_map
@@ -99,6 +114,7 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 	game_state.window_layer = layers.window_layer
 	game_state.prop_layer = layers.prop_layer
 	map_renderer.set_layers(layers)
+	roof_renderer.set_layers(layers)
 	_update_camera_limits()
 
 	var player = game_state.player
@@ -112,9 +128,11 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 				y = player.grid_y
 		var pos := WorldMaps.find_walkable_near(layers, x, y)
 		player.set_grid_position(pos.x, pos.y)
+		roof_renderer.update_player(pos.x, pos.y)
 		if camera:
 			camera.position = player.position
 			camera.reset_smoothing()
+	npc_controller.reload(map_id)
 	print("🗺️ Mapa cargado: %s (%s) %dx%d" % [map_id, layers.name, layers.map[0].size(), layers.map.size()])
 	return true
 
@@ -134,6 +152,8 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 	_transitioning = false
 
 func _on_player_moved(x: int, y: int) -> void:
+	roof_renderer.update_player(x, y)
+	npc_controller.on_player_moved(x, y)
 	var portal := WorldMaps.get_portal_at(game_state.map_layers, x, y)
 	if not portal.is_empty():
 		# Diferido: primero se sincroniza el paso al portal en el mapa actual
@@ -187,7 +207,7 @@ func _setup_ui() -> void:
 	var controls_label = Label.new()
 	controls_label.name = "ControlsLabel"
 	controls_label.position = Vector2(10, 60)
-	controls_label.text = "Controles: WASD/Flechas para mover · Espacio atacar · Enter chat"
+	controls_label.text = "Controles: WASD/Flechas para mover · Espacio atacar · E hablar · Enter chat"
 	controls_label.add_theme_font_size_override("font_size", 12)
 	ui_layer.add_child(controls_label)
 
@@ -411,6 +431,12 @@ func _on_mobile_chat_requested() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack"):
 		_attack_in_front()
+	elif event.is_action_pressed("interact"):
+		var p = game_state.player if game_state else null
+		if p:
+			var t: Vector2 = Vector2(p.grid_x, p.grid_y) + p.heading_to_vector()
+			if not npc_controller.interact(int(t.x), int(t.y)):
+				_system_message("🗨 No hay nadie con quien hablar.", "info")
 
 ## Ataque cuerpo a cuerpo a la casilla de enfrente (jugadores online y NPCs del servidor)
 func _attack_in_front() -> void:
@@ -421,21 +447,22 @@ func _attack_in_front() -> void:
 	if now - player.last_attack_time < GameConfig.Combat.ATTACK_COOLDOWN:
 		return
 	var target: Vector2 = Vector2(player.grid_x, player.grid_y) + player.heading_to_vector()
-	var socket_client = get_node_or_null("/root/SocketClient")
-	if not game_state.is_online or not socket_client or not socket_client.is_connected_to_server():
-		_system_message("⚔️ No hay nadie a quien atacar.", "info")
+	if player.is_ghost:
 		return
-	for sid in game_state.online_players:
-		var op = game_state.online_players[sid]
-		if is_instance_valid(op) and op.grid_x == int(target.x) and op.grid_y == int(target.y):
-			player.last_attack_time = now
-			socket_client.attack_player(str(sid), player.grid_x, player.grid_y)
-			_system_message("⚔️ Atacas a %s" % op.username, "combat")
-			return
-	for iid in game_state.synced_npcs:
-		var npc = game_state.synced_npcs[iid]
-		var pos = npc.get("position", npc) if npc is Dictionary else null
-		if pos is Dictionary and int(pos.get("x", -1)) == int(target.x) and int(pos.get("y", -1)) == int(target.y):
-			player.last_attack_time = now
-			socket_client.attack_npc(str(iid), player.grid_x, player.grid_y)
-			return
+	var socket_client = get_node_or_null("/root/SocketClient")
+	var online: bool = game_state.is_online and socket_client and socket_client.is_connected_to_server()
+	if online:
+		for sid in game_state.online_players:
+			var op = game_state.online_players[sid]
+			if is_instance_valid(op) and op.grid_x == int(target.x) and op.grid_y == int(target.y):
+				player.last_attack_time = now
+				socket_client.attack_player(str(sid), player.grid_x, player.grid_y)
+				_system_message("⚔️ Atacas a %s" % op.username, "combat")
+				return
+	elif game_state.is_online:
+		_system_message("⚠️ Sin conexión con el servidor.", "warning")
+		return
+	if npc_controller.attack_at(int(target.x), int(target.y)):
+		player.last_attack_time = now
+		return
+	_system_message("⚔️ No hay nadie a quien atacar.", "info")

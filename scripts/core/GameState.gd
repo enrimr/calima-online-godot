@@ -105,14 +105,17 @@ func is_walkable(x: int, y: int) -> bool:
 # Función auxiliar para verificar colisión con enemigos
 func check_enemy_collision(x: int, y: int) -> bool:
 	for enemy in enemies:
-		if enemy.grid_x == x and enemy.grid_y == y and enemy.is_alive:
+		if is_instance_valid(enemy) and enemy.grid_x == x and enemy.grid_y == y and enemy.is_alive:
 			return true
 	return false
 
 # Función auxiliar para verificar colisión con NPCs
 func check_npc_collision(x: int, y: int) -> bool:
 	for npc in npcs:
-		if npc.grid_x == x and npc.grid_y == y:
+		if is_instance_valid(npc) and npc.grid_x == x and npc.grid_y == y:
+			return true
+	for npc in synced_npcs.values():
+		if is_instance_valid(npc) and npc.is_alive and npc.grid_x == x and npc.grid_y == y:
 			return true
 	return false
 
@@ -129,7 +132,7 @@ func check_online_player_collision(x: int, y: int) -> bool:
 # Función auxiliar para obtener enemigo en posición
 func get_enemy_at(x: int, y: int) -> Node:
 	for enemy in enemies:
-		if enemy.grid_x == x and enemy.grid_y == y and enemy.is_alive:
+		if is_instance_valid(enemy) and enemy.grid_x == x and enemy.grid_y == y and enemy.is_alive:
 			return enemy
 	return null
 
