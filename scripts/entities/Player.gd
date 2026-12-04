@@ -328,8 +328,12 @@ func handle_movement_input() -> void:
 	
 	# Si hay movimiento
 	if move_x != 0 or move_y != 0:
+		var turned: bool = heading != new_heading
 		heading = new_heading
-		try_move(move_x, move_y)
+		if not try_move(move_x, move_y) and turned:
+			# Bloqueado (NPC, pared...): girar igualmente para poder hablar/atacar a quien está delante
+			_update_eyes_direction()
+			_update_lighting_direction()
 		last_move_time = current_time
 
 func try_move(dx: int, dy: int) -> bool:

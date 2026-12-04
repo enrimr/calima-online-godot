@@ -14,6 +14,10 @@ signal chat_requested
 const BASE_SHORT_SIDE := 832.0  # lado corto del viewport de diseño
 const DEAD_ZONE := 0.25
 const MOUSE_INDEX := 1000  # índice ficticio para el puntero de ratón
+## Tiempo mínimo que una dirección queda pulsada: un toque rápido (pulsar y soltar antes de
+## que el jugador lea la entrada en _physics_process) se perdía y el personaje no daba el paso.
+## Menor que MOVE_DELAY para que un toque nunca dé dos pasos.
+const MIN_DIR_HOLD := 0.12
 
 # Medidas de diseño (se escalan con _unit)
 # En móvil apaisado el viewport (1280x832, stretch "viewport") se reduce ~0.45x,
@@ -30,6 +34,8 @@ var _joy_touch := -1
 var _joy_center := Vector2.ZERO
 var _knob := Vector2.ZERO
 var _pressed_dir := ""
+var _dir_pressed_at := 0.0   # segundos (ticks) en que se pulsó _pressed_dir
+var _dir_release_at := -1.0  # >= 0: soltar _pressed_dir en ese instante (toque corto)
 var _touch_seen := false
 var _mouse_down := false
 var chat_unread := false  # punto rojo sobre el botón CHAT
@@ -143,7 +149,7 @@ func release_all() -> void:
 	_joy_touch = -1
 	_knob = Vector2.ZERO
 	_mouse_down = false
-	_set_direction("")
+	_set_direction("", true)
 	for b in _buttons:
 		if b.touch != -1:
 			b.touch = -1
@@ -217,17 +223,37 @@ static func direction_from_vector(v: Vector2) -> String:
 		return "move_right" if v.x > 0 else "move_left"
 	return "move_down" if v.y > 0 else "move_up"
 
-func _set_direction(action: String) -> void:
+func _set_direction(action: String, immediate: bool = false) -> void:
 	if action == _pressed_dir:
+		if action != "":
+			_dir_release_at = -1.0  # volvió a la misma dirección antes de soltarse
 		return
+	var now := _now()
+	if action == "" and not immediate and now - _dir_pressed_at < MIN_DIR_HOLD:
+		# Toque corto: mantener la dirección un instante para que el paso se dé
+		_dir_release_at = _dir_pressed_at + MIN_DIR_HOLD
+		set_process(true)
+		return
+	_dir_release_at = -1.0
 	if _pressed_dir != "":
 		Input.action_release(_pressed_dir)
 	_pressed_dir = action
 	if action != "":
+		_dir_pressed_at = now
 		Input.action_press(action)
+	queue_redraw()
+
+func _process(_delta: float) -> void:
+	if _dir_release_at >= 0.0 and _now() >= _dir_release_at:
+		_set_direction("", true)
+	if _dir_release_at < 0.0:
+		set_process(false)
+
+static func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
 
 func _exit_tree() -> void:
-	_set_direction("")
+	_set_direction("", true)
 	for b in _buttons:
 		if b.action != "":
 			Input.action_release(b.action)
