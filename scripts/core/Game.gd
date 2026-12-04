@@ -173,7 +173,7 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 func _on_player_moved(x: int, y: int) -> void:
 	roof_renderer.update_player(x, y)
 	npc_controller.on_player_moved(x, y)
-	if ground_items:
+	if ground_items and not game_state.player.is_ghost:  # los fantasmas no recogen objetos
 		ground_items.pick_up_at(game_state.player, x, y)
 	if panels:
 		panels.on_player_moved(x, y)
@@ -561,7 +561,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if p:
 			var t: Vector2 = Vector2(p.grid_x, p.grid_y) + p.heading_to_vector()
 			if not npc_controller.interact(int(t.x), int(t.y)):
-				_system_message("No hay nadie con quien hablar.", "info")
+				if p.is_ghost:
+					_system_message("👻 Como fantasma solo puedes hablar con NPCs. Busca un sacerdote.", "info")
+				else:
+					_system_message("No hay nadie con quien hablar.", "info")
 
 ## Ataque cuerpo a cuerpo a la casilla de enfrente (jugadores online y NPCs del servidor)
 func _attack_in_front() -> void:

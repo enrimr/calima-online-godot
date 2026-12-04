@@ -96,8 +96,25 @@ func _initialize() -> void:
 	_check(nc._awaiting_resurrection, "se pedirá la resurrección al servidor")
 	nc._on_hp_corrected({"hp": 100, "maxHp": 100})
 	_check(gs.player.is_ghost, "un fantasma no revive por una corrección de vida")
+	var death_pos := Vector2i(gs.player.grid_x, gs.player.grid_y)
+	await create_timer(3.5).timeout
+	_check(gs.player.is_ghost and Vector2i(gs.player.grid_x, gs.player.grid_y) == death_pos, "no hay resurrección automática: sigues fantasma donde caíste")
+	var priest := NPCEntity.new()
+	priest.setup_town({"type": "priest", "name": "Sacerdote", "x": 1, "y": 1})
+	var vendor := NPCEntity.new()
+	vendor.setup_town({"type": "merchant", "name": "Mercader", "x": 1, "y": 1})
+	_check(NPCController.can_resurrect(priest) and not NPCController.can_resurrect(vendor), "solo el sacerdote resucita")
+	_check(not nc.resurrect_with(vendor) and gs.player.is_ghost, "otro NPC no te resucita")
 	nc._on_resurrect_result({"success": true, "hp": 120, "maxHp": 120})
 	_check(gs.player.is_alive and gs.player.hp == 120 and gs.player.max_hp == 120, "revive con la vida que dice el servidor")
+	_check(not nc.resurrect_with(priest), "si estás vivo el sacerdote no hace nada")
+	gs.is_online = false
+	gs.player.die("Lobo")
+	nc._on_local_player_died("Lobo")
+	_check(gs.player.is_ghost, "offline: también quedas fantasma")
+	_check(nc.resurrect_with(priest) and gs.player.is_alive and not gs.player.is_ghost and gs.player.hp == gs.player.max_hp, "offline: el sacerdote te resucita con la vida llena")
+	priest.free()
+	vendor.free()
 	gs.is_online = was_online
 	game.queue_free()
 	await process_frame
