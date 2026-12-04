@@ -115,6 +115,7 @@ func _generate_initial_map() -> void:
 	if game_state.player:
 		game_state.player.moved.connect(_on_player_moved)
 		game_state.player.map_edge_reached.connect(_on_map_edge_reached)
+		game_state.player.died.connect(_on_player_died)
 
 ## Carga un mapa del servidor (res://data/maps) y coloca al jugador.
 ## x/y < 0 => usar playerSpawn del mapa si use_spawn, o mantener posición.
@@ -169,6 +170,11 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 		if game_state.is_online and socket_client and socket_client.is_connected_to_server():
 			socket_client.sync_player_position(game_state.player.grid_x, game_state.player.grid_y, target_map)
 	_transitioning = false
+
+## Como en el web (dropAllPlayerItems): al morir se tiran todos los objetos al suelo
+func _on_player_died() -> void:
+	if ground_items and game_state.player and ground_items.drop_all(game_state.player) > 0:
+		_mark_dirty()
 
 func _on_player_moved(x: int, y: int) -> void:
 	roof_renderer.update_player(x, y)
