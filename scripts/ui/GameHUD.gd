@@ -7,11 +7,15 @@ extends Control
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 
 const BASE_WIDTH := 300.0
+## Ancho mínimo para que quepan nivel, oro y mapa en una línea
+const MIN_WIDTH := 240.0
 const BAR_H := 20.0
 const FONT := 14.0
 const PAD := 8.0
 
 var ui_scale := 1.0
+## Ancho forzado por el layout del juego (0 = automático)
+var width_override := 0.0
 var hp := 0
 var max_hp := 1
 var mana := 0
@@ -30,7 +34,7 @@ func _layout() -> void:
 	ui_scale = UIScale.factor(get_viewport_rect().size)
 	var vp := get_viewport_rect().size
 	var f := ui_scale
-	var w := minf(BASE_WIDTH * f, vp.x * 0.5)
+	var w := width_override if width_override > 0.0 else minf(BASE_WIDTH * f, vp.x * 0.5)
 	var h := PAD * f * 4 + BAR_H * f * 2 + FONT * f * 1.3
 	position = Vector2(UIScale.MARGIN * f, UIScale.MARGIN * f)
 	size = Vector2(w, h)

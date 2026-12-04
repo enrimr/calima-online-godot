@@ -24,6 +24,8 @@ var _map_banner: Label = null
 var _map_banner_tween: Tween = null
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
+## Borde inferior de la barra superior (HUD + botones), ver _layout_ui
+var _top_bar_bottom := 0.0
 @onready var game_menu: CanvasLayer
 var multiplayer_manager: MultiplayerManager = null
 var _online_character_id: String = ""
@@ -290,7 +292,7 @@ func show_map_banner(map_name: String) -> void:
 func free_ui_area() -> Rect2:
 	var vp := get_viewport().get_visible_rect().size
 	var m := UIScale.MARGIN * UIScale.factor(vp)
-	var top: float = (hud.bottom_y() if hud else 0.0) + m
+	var top: float = maxf(_top_bar_bottom, hud.bottom_y() if hud else 0.0) + m
 	if not mobile_controls:
 		return Rect2(m, top, vp.x - 2.0 * m, maxf(vp.y - m - top, 0.0))
 	# Opción A: franja a todo el ancho por encima de los controles (vertical)
@@ -301,30 +303,58 @@ func free_ui_area() -> Rect2:
 	return band if band.get_area() >= col.get_area() else col
 
 ## Recolocar HUD, botón de menú, chat y diálogo (al cambiar tamaño/orientación)
+## Si HUD y botones (inventario, hechizos, menú) no caben en una fila (móvil en vertical),
+## el HUD ocupa todo el ancho y los botones van en una segunda fila, sin solaparse.
 func _layout_ui() -> void:
-	if hud:
-		hud._layout()
 	var vp := get_viewport().get_visible_rect().size
 	var f := UIScale.factor(vp)
+	var m := UIScale.MARGIN * f
+	var gap := 6.0 * f
 	var menu_button = ui_layer.get_node_or_null("MenuButton")
-	if menu_button:
-		menu_button.add_theme_font_size_override("font_size", UIScale.font(16, f))
-		menu_button.size = Vector2(110, 40) * f
-		menu_button.position = Vector2(vp.x - menu_button.size.x - UIScale.MARGIN * f, UIScale.MARGIN * f)
-	# Botones de inventario/hechizos a la izquierda del menú y minimapa debajo
-	var right: float = vp.x - UIScale.MARGIN * f - (menu_button.size.x + 6 * f if menu_button else 0.0)
-	for n in ["SpellsButton", "InventoryButton"]:
+	var buttons: Array = []
+	for n in ["InventoryButton", "SpellsButton"]:
 		var b = ui_layer.get_node_or_null(n)
 		if b:
-			b.add_theme_font_size_override("font_size", UIScale.font(14, f))
-			b.size = Vector2(120, 40) * f
+			buttons.append(b)
+	if menu_button:
+		buttons.append(menu_button)
+	var base_w := {"InventoryButton": 120.0, "SpellsButton": 120.0, "MenuButton": 110.0}
+	var row_w := 0.0
+	for b in buttons:
+		row_w += base_w.get(String(b.name), 110.0) * f
+	row_w += gap * maxf(buttons.size() - 1, 0)
+	# HUD a la izquierda de los botones si cabe con un ancho mínimo; si no, dos filas
+	var hud_w := minf(GameHUDScript.BASE_WIDTH * f, vp.x - 2.0 * m - gap - row_w)
+	var stacked := hud_w < GameHUDScript.MIN_WIDTH * f
+	if hud:
+		hud.width_override = vp.x - 2.0 * m if stacked else hud_w
+		hud._layout()
+	var row_y := m
+	var row_h := 40.0 * f
+	if stacked:
+		row_y = (hud.bottom_y() if hud else 0.0) + gap
+		# Repartir el ancho completo entre los botones
+		var each := (vp.x - 2.0 * m - gap * maxf(buttons.size() - 1, 0)) / maxf(buttons.size(), 1)
+		var x := m
+		for b in buttons:
+			b.size = Vector2(each, row_h)
+			b.position = Vector2(x, row_y)
+			x += each + gap
+	else:
+		var right: float = vp.x - m
+		for i in range(buttons.size() - 1, -1, -1):
+			var b = buttons[i]
+			b.size = Vector2(base_w.get(String(b.name), 110.0) * f, row_h)
 			right -= b.size.x
-			b.position = Vector2(right, UIScale.MARGIN * f)
-			right -= 6 * f
+			b.position = Vector2(right, row_y)
+			right -= gap
+	for b in buttons:
+		b.add_theme_font_size_override("font_size", UIScale.font(16 if b == menu_button else 14, f))
+	_top_bar_bottom = maxf(hud.bottom_y() if hud else 0.0, row_y + row_h if not buttons.is_empty() else 0.0)
 	if minimap:
 		var side: float = minimap.side()
 		minimap.size = Vector2.ONE * side
-		minimap.position = Vector2(vp.x - side - UIScale.MARGIN * f, (UIScale.MARGIN + 46) * f)
+		minimap.position = Vector2(vp.x - side - m, row_y + row_h + gap)
 	var area := free_ui_area()
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box and chat_box.mobile_mode:
