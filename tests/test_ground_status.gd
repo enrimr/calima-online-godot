@@ -36,6 +36,20 @@ func _initialize() -> void:
 	gs.current_map = "newbie_city"
 	g.pick_up_at(p, 10, 12)
 	_check(ItemSystem.count(p, "POTION_RED") == 5 and gs.dropped_items.is_empty(), "al pisar la casilla se recogen")
+	print("Muerte")
+	ItemSystem.add_item(p, "SWORD", 1)
+	ItemSystem.equip(p, "SWORD")
+	var heaps := g.drop_all(p)
+	_check(heaps == 2 and p.inventory.is_empty() and not ItemSystem.is_equipped(p, "SWORD"), "al morir se pierde todo, también lo equipado")
+	var total := 0
+	for d in gs.dropped_items:
+		total += int(d.quantity)
+		_check(d.map == "newbie_city" and abs(int(d.x) - 10) <= 2 and abs(int(d.y) - 12) <= 2, "cae a <= 2 casillas del jugador")
+	_check(total == 6, "todas las unidades quedan en el suelo")
+	for d in gs.dropped_items.duplicate():
+		g.pick_up_at(p, int(d.x), int(d.y))
+	_check(ItemSystem.count(p, "POTION_RED") == 5 and ItemSystem.count(p, "SWORD") == 1 and gs.dropped_items.is_empty(), "se pueden recoger después")
+	ItemSystem.remove_item(p, "SWORD", 1)
 	print("Iconos")
 	_check(ItemIcon.strip_emoji("⚖️ Criminalidad → 5") == "Criminalidad → 5", "el chat quita emojis pero no flechas")
 	_check(ItemIcon.strip_emoji("☠️ Veneno") == "Veneno", "quita ☠️")

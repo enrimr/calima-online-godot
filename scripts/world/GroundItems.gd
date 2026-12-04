@@ -28,6 +28,35 @@ func drop(player, id: String, qty: int) -> Dictionary:
 	changed.emit()
 	return {"ok": true, "message": "Has tirado %s al suelo." % ItemSystem.label(id, qty)}
 
+## Al morir (enterGhostMode/dropAllPlayerItems del web): todo el inventario (incluido lo
+## equipado) cae al suelo en casillas aleatorias a <= 2 del jugador (o en su casilla si no
+## es transitable). Devuelve cuántos montones se han tirado.
+func drop_all(player) -> int:
+	var px: int = player.grid_x
+	var py: int = player.grid_y
+	var layers: Dictionary = game_state.map_layers
+	var dropped := 0
+	for e in player.inventory.duplicate():
+		var qty := int(e.quantity)
+		if qty <= 0:
+			continue
+		var x := px + randi_range(-2, 2)
+		var y := py + randi_range(-2, 2)
+		if layers.is_empty() or not WorldMaps.is_walkable(layers, x, y):
+			x = px
+			y = py
+		game_state.dropped_items.append({"map": game_state.current_map, "x": x, "y": y,
+			"itemId": str(e.itemId), "quantity": qty})
+		dropped += 1
+	for k in player.equipment.keys():
+		ItemSystem._unequip(player, k)
+	player.inventory.clear()
+	if dropped > 0:
+		refresh()
+		changed.emit()
+		message.emit("Todos tus objetos (%d) han caído al suelo en (%d, %d)." % [dropped, px, py], "warning")
+	return dropped
+
 ## Recoge lo que haya en (x, y) del mapa actual
 func pick_up_at(player, x: int, y: int) -> void:
 	var picked := false
