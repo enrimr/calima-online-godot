@@ -72,6 +72,9 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"guard_died": _on_guard_died,
 			"guard_respawned": _on_guard_respawned,
 			"hp_corrected": _on_hp_corrected,
+			"stats_update": _on_server_stats,
+			"player_state_changed": _on_my_state_changed,
+			"resurrect_result": _on_resurrect_result,
 		}
 		for ev in handlers:
 			socket_client.on(ev, handlers[ev])
@@ -284,6 +287,10 @@ func _try_step(e, step: Vector2i) -> void:
 			return
 
 func _on_local_player_died(killer: String) -> void:
+	if game_state.is_online:
+		if _awaiting_resurrection:
+			return
+		_awaiting_resurrection = true
 	message.emit("Has muerto a manos de %s. Resucitarás en la ciudad..." % killer, "error")
 	await get_tree().create_timer(3.0).timeout
 	var game = get_parent()
@@ -293,8 +300,59 @@ func _on_local_player_died(killer: String) -> void:
 		if sp.has("x"):
 			var pos := WorldMaps.find_walkable_near(game_state.map_layers, int(sp.x), int(sp.y))
 			game_state.player.set_grid_position(pos.x, pos.y)
+	if game_state.is_online and socket_client:
+		# Online solo revive el servidor (no acepta que un fantasma declare vida): se lo pedimos
+		socket_client.resurrect()
+		return
 	game_state.player.resurrect()
 	message.emit("Has resucitado.", "info")
+
+## Online: la vida llega a 0 por daño del servidor (NPCs, guardias, veneno, correcciones)
+func _check_online_death(killer: String) -> void:
+	var player = game_state.player
+	if not game_state.is_online or not player or not player.is_alive or player.hp > 0:
+		return
+	player.die(killer)
+	# Que el servidor registre la muerte cuanto antes (vida 0)
+	var game = get_parent()
+	if game and game.has_method("_save_character"):
+		game._save_character()
+	_on_local_player_died(killer)
+
+func _on_server_stats(data: Dictionary) -> void:
+	# MultiplayerManager ya aplica los valores; aquí solo detectamos la muerte
+	if data.has("hp") and int(data.hp) <= 0:
+		_check_online_death("tus heridas")
+
+## Muerte decidida por el servidor (PvP): el servidor nos marca como fantasma
+func _on_my_state_changed(data: Dictionary) -> void:
+	if not socket_client or not socket_client.is_my_socket_id(str(data.get("socketId", ""))):
+		return
+	var player = game_state.player
+	if player and data.get("isGhost", false) and str(data.get("reason", "")) != "resurrection":
+		# MultiplayerManager ya ha puesto is_ghost/is_alive; lanzamos el flujo de muerte si no estaba en marcha
+		if not _awaiting_resurrection:
+			player.is_alive = true
+			player.hp = 0
+			_check_online_death(str(data.get("killedBy", "otro jugador")))
+
+var _awaiting_resurrection := false
+
+func _on_resurrect_result(data: Dictionary) -> void:
+	_awaiting_resurrection = false
+	var player = game_state.player
+	if not player:
+		return
+	if data.get("success", false) or str(data.get("reason", "")) == "Ya estás vivo":
+		player.resurrect()
+		if data.has("maxHp"):
+			player.max_hp = int(data.maxHp)
+		if data.has("hp"):
+			player.hp = clampi(int(data.hp), 0, player.max_hp)
+		player.hp_changed.emit(player.hp, player.max_hp)
+		message.emit("Has resucitado.", "info")
+	else:
+		message.emit("No se pudo resucitar: %s" % str(data.get("reason", "error")), "error")
 
 # ==================== COMBATE ====================
 
@@ -548,6 +606,7 @@ func _on_hp_corrected(data: Dictionary) -> void:
 		player.max_hp = int(data.get("maxHp", player.max_hp))
 		player.hp = clampi(int(data.get("hp", player.hp)), 0, player.max_hp)
 		player.hp_changed.emit(player.hp, player.max_hp)
+		_check_online_death("tus heridas")
 
 func _on_guard_moved(data: Dictionary) -> void:
 	var map_id := str(data.get("map", ""))
@@ -637,6 +696,7 @@ func _on_npc_attacked_player(data: Dictionary) -> void:
 	if player and player.is_alive:
 		player.hp = maxi(0, player.hp - dmg)
 		player.hp_changed.emit(player.hp, player.max_hp)
+		_check_online_death(str(data.get("npcName", "NPC")))
 
 func _on_npc_status_changed(data: Dictionary) -> void:
 	var npc = server_npc(str(data.get("instanceId", "")))
@@ -675,6 +735,7 @@ func _on_player_poison_tick(data: Dictionary) -> void:
 	message.emit("☠️ El veneno te causa %d de daño." % dmg, "combat")
 	player.hp = clampi(int(data.get("hp", player.hp - dmg)), 0, player.max_hp)
 	player.hp_changed.emit(player.hp, player.max_hp)
+	_check_online_death("el veneno")
 
 func _on_attack_npc_result(data: Dictionary) -> void:
 	var npc = server_npc(str(data.get("instanceId", "")))
