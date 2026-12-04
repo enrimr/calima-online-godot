@@ -69,6 +69,20 @@ func _initialize() -> void:
 	guard.grid_x = 11
 	nc._guard_think(guard, p, 3000000)
 	_check(p.hp < 96, "ataca al criminal adyacente")
+	print("Guardias (online, los mueve el servidor)")
+	gs.current_map = "newbie_city"
+	guard.set_meta("map_index", 0)
+	gs.npcs.append(guard)
+	nc._on_guards_state({"map": "newbie_city", "guards": [{"guardId": "newbie_city#0", "index": 0, "x": 20, "y": 3}]})
+	_check(guard.grid_x == 20 and guard.grid_y == 3, "guards_state coloca al guardia")
+	nc._on_guard_moved({"guardId": "newbie_city#0", "map": "newbie_city", "index": 0, "x": 21, "y": 3})
+	_check(guard.grid_x == 21, "guard_moved mueve al guardia")
+	nc._on_guard_moved({"guardId": "x#0", "map": "otro_mapa", "index": 0, "x": 5, "y": 5})
+	_check(guard.grid_x == 21, "ignora guardias de otros mapas")
+	p.criminal_points = 80
+	nc._on_guard_justice({"reduction": 8, "oldStatus": 80, "criminalStatus": 72, "guardName": "Guardia"})
+	_check(p.criminal_points == 72, "guard_justice reduce la criminalidad")
+	gs.npcs.erase(guard)
 	quit(1 if failures > 0 else 0)
 
 func GamePanelsLabel() -> String:
