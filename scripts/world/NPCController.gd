@@ -68,6 +68,10 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"guards_state": _on_guards_state,
 			"guard_moved": _on_guard_moved,
 			"guard_justice": _on_guard_justice,
+			"guard_hp_changed": _on_guard_hp_changed,
+			"guard_died": _on_guard_died,
+			"guard_respawned": _on_guard_respawned,
+			"hp_corrected": _on_hp_corrected,
 		}
 		for ev in handlers:
 			socket_client.on(ev, handlers[ev])
@@ -303,6 +307,11 @@ func attack_at(x: int, y: int) -> bool:
 			if is_instance_valid(n) and n.is_alive and n.grid_x == x and n.grid_y == y:
 				socket_client.attack_npc(str(iid), player.grid_x, player.grid_y)
 				return true
+		# Guardias de ciudad (los gestiona el servidor: instanceId = "mapa#índice")
+		for g in _guards():
+			if g.grid_x == x and g.grid_y == y:
+				socket_client.attack_npc(guard_id(g), player.grid_x, player.grid_y)
+				return true
 		return false
 	var e = game_state.get_enemy_at(x, y)
 	if not e:
@@ -346,7 +355,18 @@ func nearest_target(max_range: int):
 			if d < best_d:
 				best_d = d
 				best = n
+	# Online: si no hay otro objetivo, los guardias (para no atacarlos sin querer)
+	if not best and game_state.is_online:
+		for g in _guards():
+			var d: int = abs(g.grid_x - p.grid_x) + abs(g.grid_y - p.grid_y)
+			if d < best_d:
+				best_d = d
+				best = g
 	return best
+
+## Id con el que el servidor conoce al objetivo (NPC sincronizado o guardia)
+func target_id(n) -> String:
+	return guard_id(n) if n.kind == "town" else str(n.id)
 
 ## Lanza un hechizo (js/systems/MagicSystem.js). free = sin coste de maná (pergaminos).
 ## Devuelve true si se lanzó.
@@ -396,7 +416,7 @@ func cast_spell(key: String, free: bool = false) -> bool:
 			if game_state.is_online:
 				# El servidor aplica la parálisis/veneno y avisa con npc_status_changed / npc_hp_changed
 				if socket_client:
-					socket_client.emit_message("cast_status_spell", {"instanceId": str(target.id), "spellId": key})
+					socket_client.emit_message("cast_status_spell", {"instanceId": target_id(target), "spellId": key})
 			elif sp.has("duration"):
 				target.set_meta("paralyzed_until", now + int(sp.duration))
 				message.emit("✨ %s: %s queda paralizado." % [sp.name, target.display_name], "combat")
@@ -412,7 +432,7 @@ func _spell_hit(target, key: String, dmg: int) -> void:
 	if game_state.is_online:
 		if socket_client:
 			var p = game_state.player
-			socket_client.emit_message("attack_npc", {"instanceId": str(target.id), "weaponType": "magic",
+			socket_client.emit_message("attack_npc", {"instanceId": target_id(target), "weaponType": "magic",
 				"spellId": key, "position": {"x": p.grid_x, "y": p.grid_y}})
 		return
 	target.set_hp(target.hp - dmg)
@@ -455,6 +475,79 @@ func _on_guards_state(data: Dictionary) -> void:
 		if g is Dictionary:
 			_guard_positions[int(g.get("index", -1))] = Vector2i(int(g.get("x", 0)), int(g.get("y", 0)))
 	_apply_guard_positions()
+	if _guard_map != game_state.current_map:
+		return
+	for g in _arr(data.get("guards")):
+		if not g is Dictionary:
+			continue
+		var n = _town_npc_by_index(int(g.get("index", -1)))
+		if not n:
+			continue
+		if g.has("hp"):
+			n.max_hp = int(g.get("maxHp", n.max_hp))
+			n.set_hp(int(g.hp))
+		if g.get("alive", true) == false:
+			n.is_alive = false
+			n.visible = false
+
+## Id del guardia en el servidor: "mapa#índice en map.npcs" ("" si no es guardia)
+func guard_id(n) -> String:
+	if not is_instance_valid(n) or not n.npc_type.begins_with("guard") or not n.has_meta("map_index"):
+		return ""
+	return "%s#%d" % [game_state.current_map, int(n.get_meta("map_index"))]
+
+## Guardias vivos del mapa actual
+func _guards() -> Array:
+	var out := []
+	for n in game_state.npcs:
+		if is_instance_valid(n) and n.is_alive and guard_id(n) != "":
+			out.append(n)
+	return out
+
+## NPC del servidor por id: sincronizado o guardia ("mapa#índice")
+func server_npc(iid: String):
+	var n = game_state.synced_npcs.get(iid)
+	if n:
+		return n
+	var parts := iid.split("#")
+	if parts.size() == 2 and parts[0] == game_state.current_map and parts[1].is_valid_int():
+		return _town_npc_by_index(int(parts[1]))
+	return null
+
+func _guard_from(data: Dictionary):
+	if str(data.get("map", "")) != game_state.current_map:
+		return null
+	return _town_npc_by_index(int(data.get("index", -1)))
+
+func _on_guard_hp_changed(data: Dictionary) -> void:
+	var g = _guard_from(data)
+	if g:
+		g.set_hp(int(data.get("hp", g.hp)), int(data.get("maxHp", -1)))
+
+func _on_guard_died(data: Dictionary) -> void:
+	var g = _guard_from(data)
+	if g and g.is_alive:
+		g.die()
+		message.emit("☠️ %s ha caído." % g.display_name, "combat")
+
+func _on_guard_respawned(data: Dictionary) -> void:
+	var g = _guard_from(data)
+	if not g:
+		return
+	g.is_alive = true
+	g.visible = true
+	g.modulate.a = 1.0
+	g.set_grid(int(data.get("x", g.grid_x)), int(data.get("y", g.grid_y)))
+	_guard_positions[int(data.get("index", -1))] = Vector2i(g.grid_x, g.grid_y)
+	g.set_hp(int(data.get("hp", g.max_hp)), int(data.get("maxHp", -1)))
+
+## El servidor corrige la vida que le hemos reportado (no se fía del cliente)
+func _on_hp_corrected(data: Dictionary) -> void:
+	var player = game_state.player
+	if player and player.is_alive:
+		player.max_hp = int(data.get("maxHp", player.max_hp))
+		player.hp = clampi(int(data.get("hp", player.hp)), 0, player.max_hp)
+		player.hp_changed.emit(player.hp, player.max_hp)
 
 func _on_guard_moved(data: Dictionary) -> void:
 	var map_id := str(data.get("map", ""))
@@ -546,7 +639,7 @@ func _on_npc_attacked_player(data: Dictionary) -> void:
 		player.hp_changed.emit(player.hp, player.max_hp)
 
 func _on_npc_status_changed(data: Dictionary) -> void:
-	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
+	var npc = server_npc(str(data.get("instanceId", "")))
 	if not is_instance_valid(npc):
 		return
 	var npc_name: String = npc.display_name
@@ -584,7 +677,7 @@ func _on_player_poison_tick(data: Dictionary) -> void:
 	player.hp_changed.emit(player.hp, player.max_hp)
 
 func _on_attack_npc_result(data: Dictionary) -> void:
-	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
+	var npc = server_npc(str(data.get("instanceId", "")))
 	var npc_name: String = npc.display_name if is_instance_valid(npc) else "NPC"
 	if data.get("success", false):
 		message.emit("Atacas a %s y causas %d de daño!" % [npc_name, int(data.get("damage", 0))], "combat")
@@ -598,7 +691,7 @@ func _on_attack_npc_result(data: Dictionary) -> void:
 ## NPC de ciudad en (x, y) o adyacente al jugador mirando a (x, y)
 func town_npc_at(x: int, y: int):
 	for n in game_state.npcs:
-		if is_instance_valid(n) and n.grid_x == x and n.grid_y == y:
+		if is_instance_valid(n) and n.is_alive and n.grid_x == x and n.grid_y == y:
 			return n
 	return null
 
