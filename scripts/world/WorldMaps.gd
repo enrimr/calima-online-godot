@@ -101,7 +101,9 @@ static func _to_int_grid(src: Variant, w: int = -1, h: int = -1) -> Array:
 	return grid
 
 ## Regla de colisión idéntica a MapManager.isWalkable (servidor)
-static func is_walkable(layers: Dictionary, x: int, y: int) -> bool:
+## allow_doors: el jugador cruza las puertas (las cerradas se abren al empujarlas);
+## los NPCs no (igual que MapManager.isWalkable(..., {allowDoors}) en el servidor).
+static func is_walkable(layers: Dictionary, x: int, y: int, allow_doors: bool = false) -> bool:
 	var base: Array = layers.get("map", [])
 	if y < 0 or y >= base.size() or x < 0 or x >= base[y].size():
 		return false
@@ -111,8 +113,33 @@ static func is_walkable(layers: Dictionary, x: int, y: int) -> bool:
 	if y < props.size() and x < props[y].size() and BLOCKED_PROPS.has(int(props[y][x])):
 		return false
 	var doors: Array = layers.get("door_layer", [])
-	if y < doors.size() and x < doors[y].size() and int(doors[y][x]) > 0:
+	if not allow_doors and y < doors.size() and x < doors[y].size() and int(doors[y][x]) > 0:
 		return false
+	return true
+
+## Puertas cerradas -> abiertas (TileTypes.js: 16 CLOSED_LEFT -> 9 OPEN_LEFT, 18 CLOSED_RIGHT -> 17 OPEN_RIGHT)
+const DOOR_OPEN_MAP := {16: 9, 18: 17}
+
+static func door_at(layers: Dictionary, x: int, y: int) -> int:
+	var doors: Array = layers.get("door_layer", [])
+	if y < 0 or y >= doors.size() or x < 0 or x >= doors[y].size():
+		return 0
+	return int(doors[y][x])
+
+static func is_closed_door(tile: int) -> bool:
+	return DOOR_OPEN_MAP.has(tile)
+
+## Abre la puerta en (x, y) y la hoja contigua de una puerta doble. Devuelve true si abrió alguna.
+static func open_door(layers: Dictionary, x: int, y: int) -> bool:
+	var tile := door_at(layers, x, y)
+	if not is_closed_door(tile):
+		return false
+	var doors: Array = layers["door_layer"]
+	doors[y][x] = DOOR_OPEN_MAP[tile]
+	for ox in [-1, 1]:
+		var t := door_at(layers, x + ox, y)
+		if is_closed_door(t):
+			doors[y][x + ox] = DOOR_OPEN_MAP[t]
 	return true
 
 static func get_portal_at(layers: Dictionary, x: int, y: int) -> Dictionary:

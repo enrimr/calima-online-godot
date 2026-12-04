@@ -10,6 +10,8 @@ class_name MobileControls
 ## del InputMap (move_*, attack, interact), así Player.gd no cambia.
 
 signal chat_requested
+## Botón HECHIZO (solo visible si la clase lanza hechizos y conoce alguno)
+signal spell_requested
 
 const BASE_SHORT_SIDE := 832.0  # lado corto del viewport de diseño
 const DEAD_ZONE := 0.25
@@ -44,7 +46,29 @@ var _buttons: Array = [
 	{"id": "attack", "label": "ATACAR", "action": "attack", "color": Color(0.80, 0.22, 0.18), "touch": -1, "pos": Vector2.ZERO},
 	{"id": "interact", "label": "HABLAR", "action": "interact", "color": Color(0.85, 0.65, 0.15), "touch": -1, "pos": Vector2.ZERO},
 	{"id": "chat", "label": "CHAT", "action": "", "color": Color(0.22, 0.48, 0.82), "touch": -1, "pos": Vector2.ZERO},
+	{"id": "spell", "label": "HECHIZO", "action": "", "color": Color(0.52, 0.27, 0.85), "touch": -1, "pos": Vector2.ZERO, "hidden": true},
 ]
+
+## Botones activos (los ocultos no se dibujan ni reciben toques)
+func _visible_buttons() -> Array:
+	return _buttons.filter(func(b): return not b.get("hidden", false))
+
+func get_button(id: String) -> Dictionary:
+	for b in _buttons:
+		if b.id == id:
+			return b
+	return {}
+
+## Muestra u oculta el botón HECHIZO. Devuelve true si cambió (hay que recolocar la UI)
+func set_spell_available(available: bool) -> bool:
+	var b := get_button("spell")
+	if b.hidden == (not available):
+		return false
+	if not available and b.touch != -1:
+		b.touch = -1
+	b.hidden = not available
+	queue_redraw()
+	return true
 
 ## ¿Mostrar los controles? Dispositivos táctiles, exportaciones móviles o forzado con --touch
 static func should_show() -> bool:
@@ -76,22 +100,24 @@ func _layout() -> void:
 	# Dejar sitio debajo para la etiqueta de texto del botón
 	var attack_pos := Vector2(s.x - m - r, s.y - m - r - LABEL_SIZE * _unit * 1.4)
 	_buttons[0].pos = attack_pos
+	# Rejilla 2x2: ATACAR / HABLAR abajo, HECHIZO / CHAT encima
 	_buttons[1].pos = attack_pos + Vector2(-r * 2.5, r * 0.2)
-	_buttons[2].pos = attack_pos + Vector2(-r * 0.6, -r * 2.75)
+	_buttons[2].pos = attack_pos + Vector2(-r * 2.5, -r * 2.35)
+	_buttons[3].pos = attack_pos + Vector2(0, -r * 2.55)
 	queue_redraw()
 
 ## Y (en píxeles de viewport) por encima de la cual no hay controles táctiles:
 ## el chat, el HUD y los diálogos deben quedar por encima de esta línea.
 func controls_top() -> float:
 	var top := _joy_center.y - pad_radius * 1.1
-	for b in _buttons:
+	for b in _visible_buttons():
 		top = minf(top, b.pos.y - button_radius * 1.1)
 	return top
 
 ## Hueco horizontal libre entre la cruceta (izquierda) y los botones (derecha): (x_izq, x_der)
 func center_gap() -> Vector2:
 	var right := INF
-	for b in _buttons:
+	for b in _visible_buttons():
 		right = minf(right, b.pos.x - button_radius * 1.1)
 	return Vector2(_joy_center.x + pad_radius * 1.1, right)
 
@@ -168,7 +194,7 @@ func _handle_touch(index: int, pos: Vector2, pressed: bool) -> void:
 			_update_joystick(pos)
 			get_viewport().set_input_as_handled()
 			return
-		for b in _buttons:
+		for b in _visible_buttons():
 			if pos.distance_to(b.pos) <= button_radius * 1.25:
 				if b.touch != -1:
 					_on_button(b, false)
@@ -201,6 +227,8 @@ func _on_button(b: Dictionary, pressed: bool) -> void:
 			Input.action_release(b.action)
 	elif pressed and b.id == "chat":
 		chat_requested.emit()
+	elif pressed and b.id == "spell":
+		spell_requested.emit()
 
 func _press_action(action: String) -> void:
 	Input.action_press(action)
@@ -262,7 +290,7 @@ func _exit_tree() -> void:
 
 func _draw() -> void:
 	_draw_dpad()
-	for b in _buttons:
+	for b in _visible_buttons():
 		_draw_button(b)
 
 ## Cruceta: cuatro brazos con flecha; el brazo activo se ilumina
@@ -311,6 +339,7 @@ func _draw_button(b: Dictionary) -> void:
 		"attack": _icon_sword(p, s)
 		"interact": _icon_talk(p, s)
 		"chat": _icon_chat(p, s)
+		"spell": _icon_spell(p, s)
 	if b.id == "chat" and chat_unread and not chat_open:
 		var dot := p + Vector2(r * 0.72, -r * 0.72)
 		draw_circle(dot, r * 0.24, Color(0, 0, 0, 0.8))
@@ -363,6 +392,15 @@ func _icon_talk(p: Vector2, s: float) -> void:
 		draw_circle(bub + Vector2((i - 1) * s * 0.3, 0), s * 0.1, Color(0.6, 0.42, 0.05))
 
 ## Bocadillo con líneas de texto: abrir el chat
+## Estrella mágica de cuatro puntas con destellos
+func _icon_spell(p: Vector2, s: float) -> void:
+	var w := 0.16 * s
+	_oline(p + Vector2(0, -s * 0.85), p + Vector2(0, s * 0.85), w)
+	_oline(p + Vector2(-s * 0.85, 0), p + Vector2(s * 0.85, 0), w)
+	_oline(p + Vector2(-s * 0.4, -s * 0.4), p + Vector2(s * 0.4, s * 0.4), w * 0.7)
+	_oline(p + Vector2(-s * 0.4, s * 0.4), p + Vector2(s * 0.4, -s * 0.4), w * 0.7)
+	_ocircle(p, s * 0.22)
+
 func _icon_chat(p: Vector2, s: float) -> void:
 	var c := p + Vector2(0, -s * 0.15)
 	_bubble(c, Vector2(s * 1.7, s * 1.15), false)

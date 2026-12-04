@@ -154,5 +154,18 @@ func _initialize() -> void:
 	_check(CharacterCustomization.class_to_server("warrior") == "guerrero", "clase warrior -> guerrero")
 	_check(CharacterCustomization.class_from_server("mago") == "mage", "clase mago -> mage")
 
+	_check(CharacterCustomization.can_cast_spells("mage") and CharacterCustomization.can_cast_spells("clerigo"), "mago y clérigo lanzan hechizos")
+	_check(not CharacterCustomization.can_cast_spells("warrior") and not CharacterCustomization.can_cast_spells("guerrero"), "el guerrero no lanza hechizos")
+
+	print("Puertas")
+	var town := WorldMaps.build_layers("newbie_city")
+	# (40,10) es una puerta cerrada (16) con su hoja derecha (41,10) = 18
+	_check(not WorldMaps.is_walkable(town, 40, 10), "puerta cerrada bloquea a los NPCs")
+	_check(WorldMaps.is_walkable(town, 40, 10, true), "el jugador puede cruzar la puerta")
+	_check(WorldMaps.open_door(town, 40, 10), "empujar la puerta la abre")
+	_check(WorldMaps.door_at(town, 40, 10) == 9 and WorldMaps.door_at(town, 41, 10) == 17, "se abren las dos hojas de la puerta doble")
+	_check(not WorldMaps.open_door(town, 40, 10), "una puerta abierta no se vuelve a abrir")
+	_check(WorldMaps.door_at(WorldMaps.build_layers("newbie_city"), 40, 10) == 16, "abrir no modifica los datos del mapa en caché")
+
 	print("\n%s (%d fallos)" % ["OK" if failures == 0 else "FALLÓ", failures])
 	quit(1 if failures > 0 else 0)

@@ -59,6 +59,8 @@ signal resurrected()
 signal moved(x: int, y: int)
 ## Se intentó salir por el borde del mapa (para transiciones a mapas adyacentes)
 signal map_edge_reached(dx: int, dy: int)
+## Se ha abierto una puerta al empujarla (para redibujar el mapa)
+signal door_opened(x: int, y: int)
 
 func _ready() -> void:
 	# Configurar el nodo
@@ -352,9 +354,12 @@ func try_move(dx: int, dy: int) -> bool:
 		map_edge_reached.emit(dx, dy)
 		return false
 	
-	# Verificar si la posición es válida
-	if not game_state.is_walkable(new_x, new_y):
+	# Verificar si la posición es válida (el jugador puede cruzar puertas)
+	if not game_state.is_walkable(new_x, new_y, true):
 		return false
+	# Las puertas cerradas se abren al empujarlas
+	if WorldMaps.open_door(game_state.map_layers, new_x, new_y):
+		door_opened.emit(new_x, new_y)
 	
 	# Verificar colisión con enemigos
 	if game_state.check_enemy_collision(new_x, new_y):

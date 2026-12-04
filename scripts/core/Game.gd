@@ -119,6 +119,7 @@ func _generate_initial_map() -> void:
 	if game_state.player:
 		game_state.player.moved.connect(_on_player_moved)
 		game_state.player.map_edge_reached.connect(_on_map_edge_reached)
+		game_state.player.door_opened.connect(func(_x, _y): map_renderer.queue_redraw())
 		game_state.player.died.connect(_on_player_died)
 
 ## Carga un mapa del servidor (res://data/maps) y coloca al jugador.
@@ -382,7 +383,10 @@ func _update_ui() -> void:
 		return
 	var player = game_state.player
 	hud.update_stats(player.hp, player.max_hp, player.mana, player.max_mana, player.level,
-		player.gold, str(game_state.current_map), Vector2i(player.grid_x, player.grid_y))
+		player.gold, str(game_state.current_map), Vector2i(player.grid_x, player.grid_y),
+		player.experience, player.calculate_exp_needed(player.level))
+	if mobile_controls and mobile_controls.set_spell_available(can_cast_spells()):
+		_layout_ui()
 
 func _setup_chat() -> void:
 	# Cargar script de chat
@@ -567,6 +571,7 @@ func _setup_mobile_controls(force: bool = false) -> void:
 	mobile_controls = MobileControls.new()
 	mobile_controls.name = "MobileControls"
 	mobile_controls.chat_requested.connect(_on_mobile_chat_requested)
+	mobile_controls.spell_requested.connect(_on_mobile_spell_requested)
 	ui_layer.add_child(mobile_controls)
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box:
@@ -678,6 +683,21 @@ func _toggle_panel(tab: String) -> void:
 	if panels.is_open():
 		npc_controller.close_dialog()
 		_layout_ui()
+
+## ¿Mostrar el botón HECHIZO? Clase con magia y algún hechizo aprendido
+func can_cast_spells() -> bool:
+	var p = game_state.player if game_state else null
+	return p != null and not p.spells.is_empty() and CharacterCustomization.can_cast_spells(str(p.character_class))
+
+## Botón HECHIZO: lanza el último hechizo elegido en el panel (o el primero que conozcas)
+func _on_mobile_spell_requested() -> void:
+	if not can_cast_spells():
+		return
+	var p = game_state.player
+	var key := _last_spell
+	if key == "" or not ItemSystem.has_spell(p, key):
+		key = str(p.spells[0].spellId)
+	_cast_spell(key, false)
 
 func _cast_spell(key: String, free: bool) -> void:
 	if not free:
