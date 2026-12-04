@@ -11,6 +11,13 @@ var mobile_controls: Control = null
 var hud: Control = null
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const GameHUDScript = preload("res://scripts/ui/GameHUD.gd")
+const GamePanelsScript = preload("res://scripts/ui/GamePanels.gd")
+const MinimapScript = preload("res://scripts/ui/Minimap.gd")
+var panels: Control = null  # Inventario / Equipo / Hechizos / Comercio
+var minimap: Control = null
+var _last_spell := ""
+var _save_pending := false
+var _next_save_ms := 0
 var _transitioning := false
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
@@ -157,6 +164,8 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 func _on_player_moved(x: int, y: int) -> void:
 	roof_renderer.update_player(x, y)
 	npc_controller.on_player_moved(x, y)
+	if panels:
+		panels.on_player_moved(x, y)
 	var portal := WorldMaps.get_portal_at(game_state.map_layers, x, y)
 	if not portal.is_empty():
 		# Diferido: primero se sincroniza el paso al portal en el mapa actual
@@ -201,9 +210,27 @@ func _setup_ui() -> void:
 	var controls_label = Label.new()
 	controls_label.name = "ControlsLabel"
 	controls_label.position = Vector2(10, hud.bottom_y() + 6)
-	controls_label.text = "Controles: WASD/Flechas para mover · Espacio atacar · E hablar · Enter chat"
+	controls_label.text = "Controles: WASD/Flechas mover · Espacio atacar · E hablar · I inventario · K hechizos · Q lanzar · M minimapa · Enter chat"
 	controls_label.add_theme_font_size_override("font_size", 12)
 	ui_layer.add_child(controls_label)
+	# Inventario, equipo, hechizos y comercio
+	panels = GamePanelsScript.new()
+	panels.name = "GamePanels"
+	panels.player = game_state.player if game_state else null
+	ui_layer.add_child(panels)
+	panels.message.connect(_system_message)
+	panels.changed.connect(_mark_dirty)
+	panels.cast_requested.connect(_cast_spell)
+	npc_controller.trade_requested.connect(func(npc): panels.open_trade(npc))
+	for b in [["InventoryButton", "INVENTARIO", "inventory"], ["SpellsButton", "HECHIZOS", "spells"]]:
+		var btn := Button.new()
+		btn.name = b[0]
+		btn.text = b[1]
+		btn.pressed.connect(func(): _toggle_panel(b[2]))
+		ui_layer.add_child(btn)
+	minimap = MinimapScript.new()
+	minimap.name = "Minimap"
+	ui_layer.add_child(minimap)
 	get_viewport().size_changed.connect(_layout_ui)
 
 ## Zona libre entre el HUD (arriba) y los controles táctiles (abajo) para chat y diálogos
@@ -231,12 +258,28 @@ func _layout_ui() -> void:
 		menu_button.add_theme_font_size_override("font_size", UIScale.font(16, f))
 		menu_button.size = Vector2(110, 40) * f
 		menu_button.position = Vector2(vp.x - menu_button.size.x - UIScale.MARGIN * f, UIScale.MARGIN * f)
+	# Botones de inventario/hechizos a la izquierda del menú y minimapa debajo
+	var right: float = vp.x - UIScale.MARGIN * f - (menu_button.size.x + 6 * f if menu_button else 0.0)
+	for n in ["SpellsButton", "InventoryButton"]:
+		var b = ui_layer.get_node_or_null(n)
+		if b:
+			b.add_theme_font_size_override("font_size", UIScale.font(14, f))
+			b.size = Vector2(120, 40) * f
+			right -= b.size.x
+			b.position = Vector2(right, UIScale.MARGIN * f)
+			right -= 6 * f
+	if minimap:
+		var side: float = minimap.side()
+		minimap.size = Vector2.ONE * side
+		minimap.position = Vector2(vp.x - side - UIScale.MARGIN * f, (UIScale.MARGIN + 46) * f)
 	var area := free_ui_area()
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box and chat_box.mobile_mode:
 		chat_box.set_mobile_area(area)
 	if npc_controller:
 		npc_controller.set_dialog_area(area)
+	if panels:
+		panels.set_area(area)
 
 func _process(_delta: float) -> void:
 	# Actualizar cámara para seguir al jugador
@@ -245,6 +288,11 @@ func _process(_delta: float) -> void:
 		
 		# Actualizar UI
 		_update_ui()
+		for msg in Criminality.decay(game_state.player, Time.get_ticks_msec()):
+			_system_message(msg, "warning")
+			_mark_dirty()
+	if _save_pending and Time.get_ticks_msec() >= _next_save_ms:
+		_save_character()
 
 func _update_ui() -> void:
 	if not game_state or not game_state.player or not hud:
@@ -294,10 +342,20 @@ func _setup_multiplayer() -> void:
 	# El servidor manda el mapa/posición guardados: recargar ese mapa
 	multiplayer_manager.game_joined.connect(_on_online_game_joined)
 	multiplayer_manager.setup(self, _online_character_id)
+	var socket_client = get_node_or_null("/root/SocketClient")
+	if socket_client:
+		socket_client.on("player_attack_result", _on_player_attack_result)
+		socket_client.on("player_attacked", _on_player_attacked)
 	print("🌐 Multijugador inicializado")
 
 ## Al entrar online: sincronizar mapas con el servidor (maestro) y cargar el mapa guardado
 func _on_online_game_joined(data: Dictionary) -> void:
+	var char_data = data.get("characterData", {})
+	if char_data is Dictionary and game_state.player:
+		ItemSystem.load_from(game_state.player, char_data)
+		if game_state.player.criminal_points > 0:
+			_system_message("⚖️ Status: %s (%d puntos)" % [Criminality.status_text(game_state.player.criminal_points),
+				game_state.player.criminal_points], "info")
 	await _sync_server_maps(str(data.get("mapsVersion", "")))
 	if not load_map(game_state.current_map):
 		_system_message("El mapa %s no está disponible en este cliente." % game_state.current_map, "warning")
@@ -459,6 +517,29 @@ func _input(event: InputEvent) -> void:
 		_setup_mobile_controls(true)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_I:
+				_toggle_panel("inventory")
+				return
+			KEY_K:
+				_toggle_panel("spells")
+				return
+			KEY_M:
+				if minimap:
+					minimap.visible = not minimap.visible
+				return
+			KEY_Q:
+				if _last_spell != "":
+					_cast_spell(_last_spell, false)
+				else:
+					_system_message("Elige un hechizo en el panel de hechizos (K).", "info")
+				return
+			KEY_ESCAPE:
+				if panels and panels.is_open():
+					panels.close()
+					get_viewport().set_input_as_handled()
+					return
 	if event.is_action_pressed("attack"):
 		_attack_in_front()
 	elif event.is_action_pressed("interact"):
@@ -485,6 +566,10 @@ func _attack_in_front() -> void:
 		for sid in game_state.online_players:
 			var op = game_state.online_players[sid]
 			if is_instance_valid(op) and op.grid_x == int(target.x) and op.grid_y == int(target.y):
+				# Como en el web: aviso antes del primer ataque a un ciudadano (te volverías criminal)
+				if Criminality.needs_warning(player, op.faction == "criminal"):
+					_system_message("⚠️ ADVERTENCIA: Atacar a %s te convertirá en criminal! Ataca de nuevo para confirmar." % op.username, "warning")
+					return
 				player.last_attack_time = now
 				socket_client.attack_player(str(sid), player.grid_x, player.grid_y)
 				_system_message("Atacas a %s" % op.username, "combat")
@@ -496,3 +581,60 @@ func _attack_in_front() -> void:
 		player.last_attack_time = now
 		return
 	_system_message("No hay nadie a quien atacar.", "info")
+
+# ==================== INVENTARIO / HECHIZOS / CRIMINALIDAD ====================
+
+func _toggle_panel(tab: String) -> void:
+	if not panels:
+		return
+	panels.player = game_state.player
+	panels.toggle(tab)
+	if panels.is_open():
+		npc_controller.close_dialog()
+		_layout_ui()
+
+func _cast_spell(key: String, free: bool) -> void:
+	if not free:
+		_last_spell = key
+	if npc_controller.cast_spell(key, free):
+		_mark_dirty()
+
+## Guardado (online) del inventario, equipo, hechizos, oro y criminalidad, agrupando cambios seguidos
+func _mark_dirty() -> void:
+	if not _save_pending:
+		_next_save_ms = Time.get_ticks_msec() + 1500
+	_save_pending = true
+
+func _save_character() -> void:
+	_save_pending = false
+	var socket_client = get_node_or_null("/root/SocketClient")
+	if not game_state.is_online or not socket_client or not game_state.player:
+		return
+	var data := ItemSystem.save_data(game_state.player)
+	data["criminalStatus"] = game_state.player.criminal_points
+	socket_client.emit_message("update_stats", data)
+
+## Resultado de nuestros ataques PvP (el servidor decide los puntos criminales)
+func _on_player_attack_result(data: Dictionary) -> void:
+	if not data.get("success", false):
+		if data.has("reason"):
+			_system_message(str(data.reason), "warning")
+		return
+	_system_message("Golpeas a %s por %d de daño." % [str(data.get("targetUsername", "?")), int(data.get("damage", 0))], "combat")
+	if data.get("targetDied", false):
+		_system_message("¡Has matado a %s!" % str(data.get("targetUsername", "?")), "combat")
+	var gained := int(data.get("criminalityGained", 0))
+	if gained > 0 and game_state.player:
+		for msg in Criminality.change(game_state.player, gained):
+			_system_message(msg, "warning")
+
+func _on_player_attacked(data: Dictionary) -> void:
+	var who := str(data.get("attackerUsername", data.get("attackerName", "Alguien")))
+	_system_message("%s te ha golpeado por %d de daño." % [who, int(data.get("damage", 0))], "combat")
+	if game_state.player and data.has("newHp"):
+		game_state.player.hp = int(data.newHp)
+
+func _exit_tree() -> void:
+	var socket_client = get_node_or_null("/root/SocketClient")
+	if socket_client:
+		socket_client.off_target(self)
