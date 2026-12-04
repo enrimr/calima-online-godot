@@ -24,11 +24,16 @@ func _initialize() -> void:
 	var sp: Dictionary = city.spawn
 	_check(WorldMaps.is_walkable(city, int(sp.x), int(sp.y)), "spawn de newbie_city caminable")
 	_check(not WorldMaps.is_walkable(city, -1, 0), "fuera de límites no caminable")
-	_check(not WorldMaps.get_portal_at(city, 25, 3).is_empty(), "portal de newbie_city en (25,3)")
+	_check(WorldMaps.get_portal_at(city, 26, 25).get("targetMap") == "dark_forest_center", "piedra de viaje de newbie_city en (26,25)")
+	var ce := WorldMaps.get_edge_transition(city, 59, 19, 1, 0)
+	_check(ce.get("targetMap") == "training_fields" and ce.get("targetX") == 1, "borde este de newbie_city -> training_fields")
 	var tf := WorldMaps.build_layers("training_fields")
 	var t := WorldMaps.get_edge_transition(tf, 10, 0, 0, -1)
 	_check(t.get("targetMap") == "forest_outskirts_1" and t.get("targetY") == tf.map.size() - 2, "borde norte -> forest_outskirts_1")
-	_check(WorldMaps.get_edge_transition(tf, 0, 10, -1, 0).is_empty(), "sin mapa al oeste no hay transición")
+	var fo3 := WorldMaps.build_layers("forest_outskirts_3")
+	_check(WorldMaps.get_edge_transition(fo3, 59, 19, 1, 0).is_empty(), "sin mapa al este no hay transición")
+	for id in ["bandit_cave", "forest_crypt", "mountain_dungeon_deep"]:
+		_check(WorldMaps.has_map(id), "mapa nuevo %s empaquetado" % id)
 	_check(WorldMaps.is_walkable(tf, WorldMaps.find_walkable_near(tf, 0, 0).x, WorldMaps.find_walkable_near(tf, 0, 0).y), "find_walkable_near devuelve casilla caminable")
 
 	print("MobileControls")
