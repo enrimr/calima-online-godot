@@ -35,6 +35,9 @@ var socket_client: Node
 var ui_layer: CanvasLayer
 var rng := RandomNumberGenerator.new()
 var _server_npcs: Array = []  # Última lista de NPCs del servidor (game_joined / map_changed)
+## Online: posiciones de los guardias que mueve el servidor (guards_state / guard_moved)
+var _guard_map := ""
+var _guard_positions := {}  # índice en map.npcs -> Vector2i
 var _respawn_queue: Array = []  # [{at_ms, type, level}] (offline)
 var _respawn_ms := 30000
 var _dialog: PanelContainer = null
@@ -62,6 +65,9 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"npc_status_changed": _on_npc_status_changed,
 			"player_status_changed": _on_player_status_changed,
 			"player_poison_tick": _on_player_poison_tick,
+			"guards_state": _on_guards_state,
+			"guard_moved": _on_guard_moved,
+			"guard_justice": _on_guard_justice,
 		}
 		for ev in handlers:
 			socket_client.on(ev, handlers[ev])
@@ -89,14 +95,18 @@ func clear_all() -> void:
 func reload(map_id: String) -> void:
 	clear_all()
 	var data := WorldMaps.get_map(map_id)
-	for n in _arr(data.get("npcs")):
+	var npc_list := _arr(data.get("npcs"))
+	for i in npc_list.size():
+		var n = npc_list[i]
 		if n is Dictionary:
 			var npc = NPCEntityScript.new()
 			npc.setup_town(n)
+			npc.set_meta("map_index", i)
 			add_child(npc)
 			game_state.npcs.append(npc)
 	if game_state.is_online:
 		_spawn_server_list(_server_npcs)
+		_apply_guard_positions()
 		return
 	var cfg = data.get("enemies", {})
 	if data.get("safeZone", false) or not (cfg is Dictionary):
@@ -420,6 +430,53 @@ func _spawn_server_list(list: Array) -> void:
 	for d in list:
 		if d is Dictionary:
 			_on_npc_spawned(d)
+
+# ==================== GUARDIAS (ONLINE, LOS MUEVE EL SERVIDOR) ====================
+
+func _town_npc_by_index(index: int):
+	for n in game_state.npcs:
+		if is_instance_valid(n) and int(n.get_meta("map_index", -1)) == index:
+			return n
+	return null
+
+func _apply_guard_positions() -> void:
+	if _guard_map != game_state.current_map:
+		return
+	for index in _guard_positions:
+		var g = _town_npc_by_index(index)
+		if g:
+			var p: Vector2i = _guard_positions[index]
+			g.set_grid(p.x, p.y)
+
+func _on_guards_state(data: Dictionary) -> void:
+	_guard_map = str(data.get("map", ""))
+	_guard_positions.clear()
+	for g in _arr(data.get("guards")):
+		if g is Dictionary:
+			_guard_positions[int(g.get("index", -1))] = Vector2i(int(g.get("x", 0)), int(g.get("y", 0)))
+	_apply_guard_positions()
+
+func _on_guard_moved(data: Dictionary) -> void:
+	var map_id := str(data.get("map", ""))
+	if map_id != _guard_map:
+		return
+	var index := int(data.get("index", -1))
+	var pos := Vector2i(int(data.get("x", 0)), int(data.get("y", 0)))
+	_guard_positions[index] = pos
+	if map_id != game_state.current_map:
+		return
+	var g = _town_npc_by_index(index)
+	if g:
+		g.move_to(pos.x, pos.y)
+
+## El servidor reduce la criminalidad al morir a manos de la guardia
+func _on_guard_justice(data: Dictionary) -> void:
+	var player = game_state.player
+	if not player:
+		return
+	var old := int(data.get("oldStatus", player.criminal_points))
+	player.criminal_points = int(data.get("criminalStatus", player.criminal_points))
+	message.emit("⚖️ La guardia te ha impartido justicia: -%d puntos (%d → %d)" % [int(data.get("reduction", 0)), old, player.criminal_points], "info")
 
 func _on_map_changed(data: Dictionary) -> void:
 	_server_npcs = _arr(data.get("npcs"))
