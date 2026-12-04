@@ -1,0 +1,75 @@
+extends SceneTree
+
+## Tests headless: objetos en el suelo, iconos sin emojis, veneno offline y guardias.
+## Ejecutar: godot --headless --path . --script res://tests/test_ground_status.gd
+
+var failures := 0
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		print("  ✓ ", label)
+	else:
+		failures += 1
+		printerr("  ✗ ", label)
+
+func _initialize() -> void:
+	await process_frame
+	var gs = root.get_node_or_null("GameState")
+	_check(gs != null, "GameState autoload disponible")
+	var p = load("res://scripts/entities/Player.gd").new()
+	p.grid_x = 10
+	p.grid_y = 12
+	ItemSystem.add_item(p, "POTION_RED", 5)
+	print("Suelo")
+	var g := GroundItems.new()
+	g.game_state = gs
+	root.add_child(g)
+	gs.current_map = "newbie_city"
+	gs.dropped_items.clear()
+	var r: Dictionary = g.drop(p, "POTION_RED", 3)
+	_check(r.ok and ItemSystem.count(p, "POTION_RED") == 2, "tirar 3 pociones las quita del inventario")
+	_check(g.items_at(10, 12).size() == 1 and int(g.items_at(10, 12)[0].quantity) == 3, "las pociones quedan en el suelo")
+	_check(g.get_child_count() == 1, "se dibujan en el mapa")
+	gs.current_map = "forest"
+	g.pick_up_at(p, 10, 12)
+	_check(ItemSystem.count(p, "POTION_RED") == 2, "no se recogen desde otro mapa")
+	gs.current_map = "newbie_city"
+	g.pick_up_at(p, 10, 12)
+	_check(ItemSystem.count(p, "POTION_RED") == 5 and gs.dropped_items.is_empty(), "al pisar la casilla se recogen")
+	print("Iconos")
+	_check(ItemIcon.strip_emoji("⚖️ Criminalidad → 5") == "Criminalidad → 5", "el chat quita emojis pero no flechas")
+	_check(ItemIcon.strip_emoji("☠️ Veneno") == "Veneno", "quita ☠️")
+	_check(ItemIcon.kind_of("POTION_GREEN") == "potion" and ItemIcon.kind_of("SWORD") == "sword"
+		and ItemIcon.kind_of("HELMET_GOLD") == "helmet" and ItemIcon.kind_of("SCROLL_POISON") == "scroll", "categorías de icono")
+	_check(not ("📖" in GamePanelsLabel()), "las etiquetas de objeto no llevan emoji")
+	print("Veneno y guardias (offline)")
+	var nc := NPCController.new()
+	root.add_child(nc)
+	nc.game_state = gs
+	gs.is_online = false
+	gs.player = p
+	p.hp = 100
+	p.max_hp = 100
+	p.is_alive = true
+	nc.poison_player(4, "Araña")
+	_check(p.get_meta("poisoned", false), "la araña envenena")
+	nc._tick_player_poison(p, Time.get_ticks_msec() + 5000)
+	_check(p.hp == 96, "el veneno hace daño por tick")
+	ItemSystem.cure_poison(p)
+	_check(not p.get_meta("poisoned", false), "la poción verde / Antídoto lo cura")
+	var guard = load("res://scripts/entities/NPCEntity.gd").new()
+	guard.setup_town({"type": "guard", "name": "Guardia", "x": 14, "y": 12})
+	root.add_child(guard)
+	p.criminal_points = 0
+	nc._guard_think(guard, p, 1000000)
+	_check(guard.grid_x == 14, "no persigue a ciudadanos")
+	p.criminal_points = 60
+	nc._guard_think(guard, p, 2000000)
+	_check(guard.grid_x == 13 or gs.map_layers.is_empty(), "persigue a criminales")
+	guard.grid_x = 11
+	nc._guard_think(guard, p, 3000000)
+	_check(p.hp < 96, "ataca al criminal adyacente")
+	quit(1 if failures > 0 else 0)
+
+func GamePanelsLabel() -> String:
+	return load("res://scripts/ui/GamePanels.gd").item_label("SPELLBOOK_FIREBALL")

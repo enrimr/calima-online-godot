@@ -7,6 +7,8 @@ signal message(text: String, type: String)
 ## El inventario/equipo/hechizos/oro han cambiado (Game lo guarda en el servidor)
 signal changed
 signal cast_requested(spell_key: String, free: bool)
+## Tirar un objeto al suelo (lo gestiona GroundItems en Game.gd)
+signal drop_requested(item_id: String, quantity: int)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const WIDTH := 520.0
@@ -162,9 +164,7 @@ func _row(text: String, buttons: Array) -> HBoxContainer:
 	return row
 
 static func item_label(id: String, qty: int = 1) -> String:
-	var it := GameData.item(id)
-	var s := "%s %s" % [str(it.get("icon", "")), str(it.get("name", id))]
-	return s + (" x%d" % qty if qty > 1 else "")
+	return ItemSystem.label(id, qty)
 
 func _notify(res: Dictionary) -> void:
 	message.emit(str(res.message), "info" if res.ok else "warning")
@@ -189,7 +189,16 @@ func _build_inventory(box: VBoxContainer) -> void:
 		b.clip_text = true
 		if not e.is_empty():
 			var it := GameData.item(e.itemId)
-			b.text = "%s\n%s" % [str(it.get("icon", "?")), ("x%d" % e.quantity) if int(e.quantity) > 1 else ""]
+			b.text = ("x%d" % e.quantity) if int(e.quantity) > 1 else ""
+			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			var icon := ItemIcon.for_item(e.itemId)
+			icon.name = "Icon"
+			icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			icon.offset_left = 4 * _f
+			icon.offset_top = 4 * _f
+			icon.offset_right = -4 * _f
+			icon.offset_bottom = -4 * _f
+			b.add_child(icon)
 			b.tooltip_text = str(it.get("name", e.itemId))
 			if ItemSystem.is_equipped(player, e.itemId):
 				b.add_theme_color_override("font_color", Color("4ade80"))
@@ -225,9 +234,9 @@ func _build_inventory(box: VBoxContainer) -> void:
 	use_b.name = "Use"
 	actions.add_child(use_b)
 	var drop_b := _button("Tirar", func():
-		ItemSystem.remove_item(player, id, int(e.quantity))
 		selected_slot = -1
-		_notify({"ok": true, "message": "Tiras %s." % item_label(id, int(e.quantity))}))
+		drop_requested.emit(id, int(e.quantity))
+		refresh())
 	drop_b.name = "Drop"
 	actions.add_child(drop_b)
 	box.add_child(actions)
@@ -278,8 +287,11 @@ func _build_spells(box: VBoxContainer) -> void:
 			cast_requested.emit(key, false)
 			refresh())
 		b.name = "Cast_" + key
-		list.add_child(_row("%s %s · %d maná\n%s" % [str(sp.get("icon", "")), str(sp.get("name", key)),
-			int(sp.get("manaRequired", 0)), str(sp.get("description", ""))], [b]))
+		var row := _row("%s · %d maná\n%s" % [str(sp.get("name", key)),
+			int(sp.get("manaRequired", 0)), str(sp.get("description", ""))], [b])
+		row.add_child(ItemIcon.for_spell(key, 36 * _f))
+		row.move_child(row.get_child(row.get_child_count() - 1), 0)
+		list.add_child(row)
 	_scroll(box, list)
 	var hint := Label.new()
 	hint.text = "Atajo: Q lanza el último hechizo."

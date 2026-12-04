@@ -45,6 +45,7 @@ func setup_town(data: Dictionary) -> void:
 		if npc_type.begins_with(key):
 			body_color = Color(TOWN_COLORS[key])
 	set_grid(int(data.get("x", 0)), int(data.get("y", 0)))
+	home = Vector2i(grid_x, grid_y)
 
 func setup_enemy(type: String, lvl: int, x: int, y: int) -> void:
 	kind = "enemy"

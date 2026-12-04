@@ -227,7 +227,7 @@ static func use_item(player, id: String) -> Dictionary:
 				return {"ok": false, "message": "Ya tienes el maná completo."}
 			player.restore_mana(int(it.get("value", 0)))
 		"cure_poison":
-			player.set_meta("poisoned", false)
+			cure_poison(player)
 		"cast_spell":
 			remove_item(player, id, 1)
 			return {"ok": true, "message": "Lees %s." % it.name, "cast_spell": str(it.get("spellKey", ""))}
@@ -235,6 +235,23 @@ static func use_item(player, id: String) -> Dictionary:
 			return {"ok": false, "message": "No puedes usar %s." % it.name}
 	remove_item(player, id, 1)
 	return {"ok": true, "message": "Usas %s." % it.name}
+
+## Nombre legible (sin emoji) con cantidad
+static func label(id: String, qty: int = 1) -> String:
+	var s := str(GameData.item(id).get("name", id))
+	return s + (" x%d" % qty if qty > 1 else "")
+
+## Cura el veneno local y, online, también en el servidor (que es quien lo aplica)
+static func cure_poison(player) -> void:
+	player.set_meta("poisoned", false)
+	player.set_meta("poison_ticks", 0)
+	var tree := Engine.get_main_loop() as SceneTree
+	if not tree:
+		return
+	var gs = tree.root.get_node_or_null("GameState")
+	var sc = tree.root.get_node_or_null("SocketClient")
+	if gs and gs.is_online and sc:
+		sc.emit_message("cure_status", {"effect": "poisoned"})
 
 # ==================== HECHIZOS ====================
 
