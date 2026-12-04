@@ -1,0 +1,330 @@
+extends Control
+
+## Paneles de Inventario, Equipo, Hechizos y Comercio (js/ui/UI.js, SpellsUI.js y Trading.js del web).
+## Pensado para táctil: botones grandes, una sola ventana a la vez dentro de la zona libre de la UI.
+
+signal message(text: String, type: String)
+## El inventario/equipo/hechizos/oro han cambiado (Game lo guarda en el servidor)
+signal changed
+signal cast_requested(spell_key: String, free: bool)
+
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+const WIDTH := 520.0
+const TABS := ["inventory", "equipment", "spells"]
+const TAB_NAMES := {"inventory": "Inventario", "equipment": "Equipo", "spells": "Hechizos"}
+const SLOT_NAMES := {"weapon": "Arma", "shield": "Escudo", "helmet": "Casco", "armor": "Armadura"}
+
+var player = null
+var tab := ""  # "" = cerrado | inventory | equipment | spells | trade
+var area := Rect2()
+var selected_slot := -1
+var trade_npc = null
+var trade_mode := "buy"
+var trade_qty := 1
+var _panel: PanelContainer = null
+var _f := 1.0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+
+func is_open() -> bool:
+	return tab != ""
+
+func toggle(p_tab: String) -> void:
+	if tab == p_tab:
+		close()
+	else:
+		open(p_tab)
+
+func open(p_tab: String) -> void:
+	tab = p_tab
+	selected_slot = -1
+	refresh()
+
+func open_trade(npc) -> void:
+	trade_npc = npc
+	trade_mode = "buy"
+	trade_qty = 1
+	open("trade")
+
+func close() -> void:
+	tab = ""
+	trade_npc = null
+	if is_instance_valid(_panel):
+		_panel.queue_free()
+	_panel = null
+
+func set_area(r: Rect2) -> void:
+	area = r
+	_place()
+
+func _place() -> void:
+	if not is_instance_valid(_panel):
+		return
+	var vp := get_viewport_rect().size
+	var a := area if area.size != Vector2.ZERO else Rect2(10, 90, vp.x - 20, vp.y - 100)
+	var w := minf(WIDTH * _f, a.size.x)
+	_panel.custom_minimum_size = Vector2(w, 0)
+	_panel.size = Vector2(w, 0)
+	_panel.position = Vector2(a.position.x + (a.size.x - w) * 0.5, a.position.y)
+
+## Cierra el comercio si el jugador se aleja del mercader
+func on_player_moved(x: int, y: int) -> void:
+	if tab == "trade" and is_instance_valid(trade_npc) and abs(trade_npc.grid_x - x) + abs(trade_npc.grid_y - y) > 2:
+		close()
+
+# ==================== CONSTRUCCIÓN ====================
+
+func refresh() -> void:
+	if is_instance_valid(_panel):
+		_panel.queue_free()
+	_panel = null
+	if tab == "" or not player:
+		return
+	_f = UIScale.factor(get_viewport_rect().size)
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.theme = UIScale.make_theme(_f, 15.0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.12, 0.94)
+	sb.border_color = Color(0.83, 0.69, 0.22)
+	sb.set_border_width_all(int(maxf(2.0, 2.0 * _f)))
+	sb.set_corner_radius_all(int(8 * _f))
+	sb.set_content_margin_all(10 * _f)
+	_panel.add_theme_stylebox_override("panel", sb)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(6 * _f))
+	_panel.add_child(box)
+	# Cabecera: pestañas (o título del comercio) + cerrar
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	if tab == "trade":
+		head.add_child(_title("Comercio con %s" % trade_npc.display_name))
+	else:
+		for t in TABS:
+			var b := _button(TAB_NAMES[t], func(): open(t))
+			b.name = "Tab_" + t
+			b.disabled = t == tab
+			head.add_child(b)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close_b := _button("✕", close)
+	close_b.name = "Close"
+	head.add_child(close_b)
+	var gold := Label.new()
+	gold.name = "Gold"
+	gold.text = "Oro: %d" % player.gold
+	gold.add_theme_color_override("font_color", Color("ffd34d"))
+	box.add_child(gold)
+	match tab:
+		"inventory": _build_inventory(box)
+		"equipment": _build_equipment(box)
+		"spells": _build_spells(box)
+		"trade": _build_trade(box)
+	add_child(_panel)
+	_place()
+	get_tree().process_frame.connect(func():
+		if is_instance_valid(_panel): _panel.size = Vector2(_panel.size.x, 0), CONNECT_ONE_SHOT)
+
+func _title(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", UIScale.font(18, _f))
+	l.add_theme_color_override("font_color", Color("ffd34d"))
+	return l
+
+func _button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, UIScale.touch_height(_f))
+	b.pressed.connect(cb)
+	return b
+
+func _scroll(box: VBoxContainer, content: Control, max_h: float = 300.0) -> void:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, minf(max_h * _f, maxf(area.size.y - 140 * _f, 120 * _f)))
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(content)
+	box.add_child(sc)
+
+func _row(text: String, buttons: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(l)
+	for b in buttons:
+		row.add_child(b)
+	return row
+
+static func item_label(id: String, qty: int = 1) -> String:
+	var it := GameData.item(id)
+	var s := "%s %s" % [str(it.get("icon", "")), str(it.get("name", id))]
+	return s + (" x%d" % qty if qty > 1 else "")
+
+func _notify(res: Dictionary) -> void:
+	message.emit(str(res.message), "info" if res.ok else "warning")
+	if res.ok:
+		changed.emit()
+	if res.get("cast_spell", "") != "":
+		cast_requested.emit(res.cast_spell, true)
+	refresh()
+
+# ==================== INVENTARIO ====================
+
+func _build_inventory(box: VBoxContainer) -> void:
+	var grid := GridContainer.new()
+	grid.name = "Slots"
+	grid.columns = 5
+	for s in range(1, ItemSystem.MAX_SLOTS + 1):
+		var e := ItemSystem.entry_at(player, s)
+		var b := Button.new()
+		b.name = "Slot%d" % s
+		b.custom_minimum_size = Vector2(88, 56) * _f
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		if not e.is_empty():
+			var it := GameData.item(e.itemId)
+			b.text = "%s\n%s" % [str(it.get("icon", "?")), ("x%d" % e.quantity) if int(e.quantity) > 1 else ""]
+			b.tooltip_text = str(it.get("name", e.itemId))
+			if ItemSystem.is_equipped(player, e.itemId):
+				b.add_theme_color_override("font_color", Color("4ade80"))
+			b.pressed.connect(func(): selected_slot = s; refresh())
+		else:
+			b.disabled = true
+		if s == selected_slot:
+			b.add_theme_color_override("font_color", Color("ffd34d"))
+		grid.add_child(b)
+	box.add_child(grid)
+	var e := ItemSystem.entry_at(player, selected_slot)
+	if e.is_empty():
+		var hint := Label.new()
+		hint.text = "Toca un objeto para usarlo o equiparlo." if not player.inventory.is_empty() else "Tu inventario está vacío. Compra a los mercaderes de la ciudad."
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hint)
+		return
+	var id: String = e.itemId
+	var it := GameData.item(id)
+	var info := Label.new()
+	info.name = "Info"
+	info.text = "%s\n%s" % [item_label(id, int(e.quantity)), str(it.get("description", ""))]
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(info)
+	var actions := HBoxContainer.new()
+	actions.name = "Actions"
+	var use_text := "Usar"
+	if ItemSystem.is_equippable(id):
+		use_text = "Quitar" if ItemSystem.is_equipped(player, id) else "Equipar"
+	elif str(it.get("type", "")) == "spell":
+		use_text = "Aprender"
+	var use_b := _button(use_text, func(): _notify(ItemSystem.use_item(player, id)))
+	use_b.name = "Use"
+	actions.add_child(use_b)
+	var drop_b := _button("Tirar", func():
+		ItemSystem.remove_item(player, id, int(e.quantity))
+		selected_slot = -1
+		_notify({"ok": true, "message": "Tiras %s." % item_label(id, int(e.quantity))}))
+	drop_b.name = "Drop"
+	actions.add_child(drop_b)
+	box.add_child(actions)
+
+# ==================== EQUIPO ====================
+
+func _build_equipment(box: VBoxContainer) -> void:
+	for key in SLOT_NAMES:
+		var id = player.equipment.get(key)
+		var text := "%s: %s" % [SLOT_NAMES[key], item_label(id) if id else "—"]
+		if id:
+			var it := GameData.item(id)
+			if it.has("damage"):
+				text += " (+%d daño)" % int(it.damage)
+			if it.has("defense"):
+				text += " (+%d defensa)" % int(it.defense)
+		var buttons := []
+		if id:
+			buttons.append(_button("Quitar", func():
+				message.emit(ItemSystem.unequip_slot(player, key), "info")
+				changed.emit()
+				refresh()))
+		var row := _row(text, buttons)
+		row.name = "Equip_" + key
+		box.add_child(row)
+	var totals := Label.new()
+	totals.name = "Totals"
+	totals.text = "Daño extra: +%d · Defensa: %d · Estado: %s" % [ItemSystem.weapon_damage(player),
+		ItemSystem.armor_defense(player), player.get_criminal_status().name]
+	totals.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(totals)
+
+# ==================== HECHIZOS ====================
+
+func _build_spells(box: VBoxContainer) -> void:
+	if player.spells.is_empty():
+		var l := Label.new()
+		l.text = "No conoces ningún hechizo. Compra libros al mago de la ciudad y úsalos desde el inventario."
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(l)
+		return
+	var list := VBoxContainer.new()
+	list.name = "SpellList"
+	for s in player.spells:
+		var key: String = s.spellId
+		var sp := GameData.spell(key)
+		var b := _button("Lanzar", func():
+			cast_requested.emit(key, false)
+			refresh())
+		b.name = "Cast_" + key
+		list.add_child(_row("%s %s · %d maná\n%s" % [str(sp.get("icon", "")), str(sp.get("name", key)),
+			int(sp.get("manaRequired", 0)), str(sp.get("description", ""))], [b]))
+	_scroll(box, list)
+	var hint := Label.new()
+	hint.text = "Atajo: Q lanza el último hechizo."
+	box.add_child(hint)
+
+# ==================== COMERCIO ====================
+
+func _build_trade(box: VBoxContainer) -> void:
+	var npc_type: String = trade_npc.npc_type
+	var modes := HBoxContainer.new()
+	for m in [["buy", "Comprar"], ["sell", "Vender"]]:
+		var b := _button(m[1], func(): trade_mode = m[0]; refresh())
+		b.name = "Mode_" + m[0]
+		b.disabled = trade_mode == m[0]
+		modes.add_child(b)
+	var ql := Label.new()
+	ql.text = "  Cantidad: %d" % trade_qty
+	modes.add_child(ql)
+	for d in [-1, 1, 10]:
+		modes.add_child(_button("%+d" % d, func(): trade_qty = clampi(trade_qty + d, 1, 999); refresh()))
+	box.add_child(modes)
+	var list := VBoxContainer.new()
+	list.name = "TradeList"
+	if trade_mode == "buy":
+		for e in ItemSystem.shop_items(npc_type):
+			var id: String = e.itemId
+			var b := _button("Comprar", func(): _notify(ItemSystem.buy(player, npc_type, id, trade_qty)))
+			b.name = "Buy_" + id
+			b.disabled = e.stock < 1
+			list.add_child(_row("%s · %d oro (quedan %d)" % [item_label(id), e.price, e.stock], [b]))
+	else:
+		var seen := {}
+		for e in player.inventory:
+			var id: String = e.itemId
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var price := ItemSystem.sell_price(npc_type, id)
+			if price < 0:
+				continue
+			var b := _button("Vender", func(): _notify(ItemSystem.sell(player, npc_type, id, mini(trade_qty, ItemSystem.count(player, id)))))
+			b.name = "Sell_" + id
+			list.add_child(_row("%s · %d oro" % [item_label(id, ItemSystem.count(player, id)), price], [b]))
+		if seen.is_empty() or list.get_child_count() == 0:
+			var l := Label.new()
+			l.text = "No tienes nada que le interese a este mercader."
+			list.add_child(l)
+	_scroll(box, list)

@@ -40,10 +40,9 @@ var target_player = null
 var criminal_points: int = 0
 
 # Inventario
-var inventory: Array = []
-var equipped_weapon = null
-var equipped_armor = null
-var equipped_shield = null
+var inventory: Array = []  # [{slot, itemId, quantity}] (ver ItemSystem)
+var equipment: Dictionary = {}  # {weapon, shield, helmet, armor} -> itemId
+var spells: Array = []  # [{spellId, slot}]
 
 # Meditación
 var is_meditating: bool = false
@@ -474,6 +473,8 @@ func take_damage(damage: int, attacker_name: String = "") -> void:
 	if not is_alive or is_ghost:
 		return
 	
+	# La armadura equipada absorbe parte del daño (siempre al menos 1)
+	damage = max(1, damage - int(ItemSystem.armor_defense(self) / 3.0))
 	hp -= damage
 	hp = max(0, hp)
 	
@@ -577,7 +578,7 @@ func heading_to_vector() -> Vector2:
 
 # Obtener estado criminal
 func get_criminal_status() -> Dictionary:
-	return GameConfig.get_criminal_status(criminal_points)
+	return {"name": Criminality.status_text(criminal_points), "color": Criminality.color(criminal_points)}
 
 # Mostrar mensaje sobre el jugador (burbuja de texto)
 func show_chat_bubble(text: String, duration: float = 3.0) -> void:

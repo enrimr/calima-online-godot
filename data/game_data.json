@@ -1,0 +1,759 @@
+{
+ "items": {
+  "SPELLBOOK_MAGIC_ARROW": {
+   "name": "Libro: Flecha Mágica",
+   "icon": "📖",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "spell",
+   "spellKey": "MAGIC_ARROW",
+   "description": "Te enseña el hechizo \"Flecha Mágica\""
+  },
+  "SPELLBOOK_FIREBALL": {
+   "name": "Libro: Bola de Fuego",
+   "icon": "📕",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "spell",
+   "spellKey": "FIREBALL",
+   "description": "Te enseña el hechizo \"Bola de Fuego\""
+  },
+  "SPELLBOOK_HEAL_WOUNDS": {
+   "name": "Libro: Curar Heridas",
+   "icon": "📗",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "spell",
+   "spellKey": "HEAL_WOUNDS",
+   "description": "Te enseña el hechizo \"Curar Heridas\""
+  },
+  "SPELLBOOK_PARALYZE": {
+   "name": "Libro: Paralizar",
+   "icon": "📘",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "spell",
+   "spellKey": "PARALYZE",
+   "description": "Te enseña el hechizo \"Paralizar\""
+  },
+  "SPELLBOOK_STRENGTHEN": {
+   "name": "Libro: Fuerza",
+   "icon": "📙",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "spell",
+   "spellKey": "STRENGTHEN",
+   "description": "Te enseña el hechizo \"Fuerza\""
+  },
+  "SCROLL_LIGHTNING": {
+   "name": "Pergamino: Relámpago",
+   "icon": "📜",
+   "stackable": true,
+   "maxStack": 10,
+   "type": "consumable",
+   "effect": "cast_spell",
+   "spellKey": "LIGHTNING",
+   "description": "Lanza el hechizo \"Relámpago\" una vez"
+  },
+  "SCROLL_POISON": {
+   "name": "Pergamino: Envenenar",
+   "icon": "🧾",
+   "stackable": true,
+   "maxStack": 10,
+   "type": "consumable",
+   "effect": "cast_spell",
+   "spellKey": "POISON",
+   "description": "Lanza el hechizo \"Envenenar\" una vez"
+  },
+  "POTION_RED": {
+   "name": "Poción Roja",
+   "icon": "🧪",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 50,
+   "description": "Restaura 50 HP"
+  },
+  "POTION_BLUE": {
+   "name": "Poción Azul",
+   "icon": "💧",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_mana",
+   "value": 30,
+   "description": "Restaura 30 Mana"
+  },
+  "POTION_GREEN": {
+   "name": "Poción Verde",
+   "icon": "🍀",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "cure_poison",
+   "value": 1,
+   "description": "Cura el veneno"
+  },
+  "ARROW": {
+   "name": "Flecha",
+   "icon": "🏹",
+   "stackable": true,
+   "maxStack": 500,
+   "type": "ammunition",
+   "description": "Munición para arcos"
+  },
+  "AXE": {
+   "name": "Hacha",
+   "icon": "🪓",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "tool",
+   "slot": "weapon",
+   "damage": 8,
+   "description": "Herramienta para talar árboles (+8 daño)"
+  },
+  "AXE_IRON": {
+   "name": "Hacha de Hierro",
+   "icon": "🪓",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "tool",
+   "slot": "weapon",
+   "damage": 12,
+   "description": "Hacha mejorada para talar (+12 daño)"
+  },
+  "PICKAXE": {
+   "name": "Pico",
+   "icon": "⛏️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "tool",
+   "slot": "weapon",
+   "damage": 6,
+   "description": "Herramienta para minar (+6 daño)"
+  },
+  "PICKAXE_IRON": {
+   "name": "Pico de Hierro",
+   "icon": "⛏️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "tool",
+   "slot": "weapon",
+   "damage": 10,
+   "description": "Pico mejorado para minar (+10 daño)"
+  },
+  "FISHING_ROD": {
+   "name": "Caña de Pescar",
+   "icon": "🎣",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "tool",
+   "slot": "weapon",
+   "damage": 2,
+   "description": "Caña para pescar en ríos y lagos (+2 daño)"
+  },
+  "FISHING_ROD_GOOD": {
+   "name": "Caña de Pescar Buena",
+   "icon": "🎣",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "tool",
+   "slot": "weapon",
+   "damage": 4,
+   "description": "Caña mejorada para pescar (+4 daño)"
+  },
+  "WOOD": {
+   "name": "Madera",
+   "icon": "🪵",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Madera común para construcción"
+  },
+  "OAK_WOOD": {
+   "name": "Madera de Roble",
+   "icon": "🪵",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Madera de roble de alta calidad"
+  },
+  "ELVEN_WOOD": {
+   "name": "Madera Élfica",
+   "icon": "✨",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Madera mágica de los bosques élficos"
+  },
+  "IRON_ORE": {
+   "name": "Mineral de Hierro",
+   "icon": "🪨",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Mineral de hierro sin refinar"
+  },
+  "COAL": {
+   "name": "Carbón",
+   "icon": "⚫",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Carbón para fundición"
+  },
+  "SILVER_ORE": {
+   "name": "Mineral de Plata",
+   "icon": "⚪",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Mineral de plata sin refinar"
+  },
+  "GOLD_ORE": {
+   "name": "Mineral de Oro",
+   "icon": "🟡",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Mineral de oro sin refinar"
+  },
+  "WOOL": {
+   "name": "Lana",
+   "icon": "🧶",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "resource",
+   "description": "Lana de oveja"
+  },
+  "FISH": {
+   "name": "Pez",
+   "icon": "🐟",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 15,
+   "sellPrice": 10,
+   "description": "Pez común que restaura 15 HP (vende: 10 oro)"
+  },
+  "FISH_BIG": {
+   "name": "Pez Grande",
+   "icon": "🐠",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 30,
+   "sellPrice": 25,
+   "description": "Pez grande que restaura 30 HP (vende: 25 oro)"
+  },
+  "FISH_RARE": {
+   "name": "Pez Raro",
+   "icon": "🐡",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 50,
+   "sellPrice": 50,
+   "description": "Pez raro que restaura 50 HP (vende: 50 oro)"
+  },
+  "FISH_GOLDEN": {
+   "name": "Pez Dorado",
+   "icon": "🐡",
+   "stackable": true,
+   "maxStack": 50,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 75,
+   "sellPrice": 100,
+   "description": "Pez dorado legendario, restaura 75 HP (vende: 100 oro)"
+  },
+  "SWORD": {
+   "name": "Espada",
+   "icon": "⚔️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "weapon",
+   "slot": "weapon",
+   "damage": 15,
+   "description": "+15 daño de ataque"
+  },
+  "SWORD_IRON": {
+   "name": "Espada de Hierro",
+   "icon": "🗡️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "weapon",
+   "slot": "weapon",
+   "damage": 25,
+   "description": "+25 daño de ataque"
+  },
+  "BOW": {
+   "name": "Arco",
+   "icon": "🏹",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "weapon",
+   "slot": "weapon",
+   "ranged": true,
+   "range": 8,
+   "damage": 12,
+   "description": "Arco (+12 daño, rango 8)"
+  },
+  "BOW_ELVEN": {
+   "name": "Arco Élfico",
+   "icon": "🏹",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "weapon",
+   "slot": "weapon",
+   "ranged": true,
+   "range": 10,
+   "damage": 18,
+   "description": "Arco Élfico (+18 daño, rango 10)"
+  },
+  "SHIELD": {
+   "name": "Escudo",
+   "icon": "🛡️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "shield",
+   "defense": 10,
+   "description": "+10 defensa"
+  },
+  "SHIELD_IRON": {
+   "name": "Escudo de Hierro",
+   "icon": "🔰",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "shield",
+   "defense": 20,
+   "description": "+20 defensa"
+  },
+  "ARMOR_LEATHER": {
+   "name": "Armadura de Cuero",
+   "icon": "🦺",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "body",
+   "defense": 15,
+   "description": "Armadura ligera de cuero (+15 defensa)"
+  },
+  "ARMOR_PLATE": {
+   "name": "Armadura de Placas",
+   "icon": "🛡️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "body",
+   "defense": 30,
+   "description": "Armadura pesada de placas (+30 defensa)"
+  },
+  "ARMOR_PLATE_GOLD": {
+   "name": "Armadura Dorada",
+   "icon": "✨",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "body",
+   "defense": 40,
+   "description": "Armadura élite de placas doradas (+40 defensa)"
+  },
+  "ROBE_MAGE": {
+   "name": "Túnica de Mago",
+   "icon": "👘",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "body",
+   "defense": 5,
+   "manaBonus": 20,
+   "description": "Túnica mágica (+5 defensa, +20 mana máximo)"
+  },
+  "HELMET_LEATHER": {
+   "name": "Casco de Cuero",
+   "icon": "🪖",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "head",
+   "defense": 8,
+   "description": "Casco ligero de cuero (+8 defensa)"
+  },
+  "HELMET_FULL": {
+   "name": "Casco Completo",
+   "icon": "⛑️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "head",
+   "defense": 15,
+   "description": "Casco pesado completo (+15 defensa)"
+  },
+  "HELMET_GOLD": {
+   "name": "Casco Dorado",
+   "icon": "👑",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "head",
+   "defense": 20,
+   "description": "Casco élite dorado (+20 defensa)"
+  },
+  "HOOD_MAGE": {
+   "name": "Capucha Mágica",
+   "icon": "🧙",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "head",
+   "defense": 3,
+   "manaBonus": 10,
+   "description": "Capucha de mago (+3 defensa, +10 mana máximo)"
+  }
+ },
+ "spells": {
+  "MAGIC_ARROW": {
+   "id": 1,
+   "name": "Flecha Mágica",
+   "icon": "🔮",
+   "type": "damage",
+   "target": "enemy",
+   "manaRequired": 10,
+   "minSkillRequired": 5,
+   "range": 5,
+   "damage": {
+    "min": 8,
+    "max": 15
+   },
+   "cooldown": 2000,
+   "words": "FUEG FLAM",
+   "description": "Lanza un proyectil mágico que causa daño a un enemigo.",
+   "casterMessage": "Has lanzado Flecha Mágica a",
+   "targetMessage": "te ha lanzado Flecha Mágica causando",
+   "effects": {
+    "visual": "magic_arrow_effect",
+    "sound": "magic_arrow_sound"
+   }
+  },
+  "FIREBALL": {
+   "id": 2,
+   "name": "Bola de Fuego",
+   "icon": "🔥",
+   "type": "damage",
+   "target": "enemy",
+   "manaRequired": 20,
+   "minSkillRequired": 15,
+   "range": 4,
+   "damage": {
+    "min": 15,
+    "max": 25
+   },
+   "cooldown": 3000,
+   "words": "EN FLAMUS",
+   "description": "Lanza una bola de fuego que causa un daño moderado a un enemigo.",
+   "casterMessage": "Has lanzado Bola de Fuego a",
+   "targetMessage": "te ha lanzado Bola de Fuego causando",
+   "effects": {
+    "visual": "fireball_effect",
+    "sound": "fireball_sound"
+   }
+  },
+  "LIGHTNING": {
+   "id": 3,
+   "name": "Relámpago",
+   "icon": "⚡",
+   "type": "damage",
+   "target": "enemy",
+   "manaRequired": 35,
+   "minSkillRequired": 25,
+   "range": 6,
+   "damage": {
+    "min": 25,
+    "max": 40
+   },
+   "cooldown": 4000,
+   "words": "RELAMP XEN",
+   "description": "Invoca un relámpago que causa un gran daño a un enemigo.",
+   "casterMessage": "Has invocado un Relámpago sobre",
+   "targetMessage": "te ha impactado con un Relámpago causando",
+   "effects": {
+    "visual": "lightning_effect",
+    "sound": "lightning_sound"
+   }
+  },
+  "HEAL_WOUNDS": {
+   "id": 4,
+   "name": "Curar Heridas",
+   "icon": "💚",
+   "type": "heal",
+   "target": "friendly",
+   "manaRequired": 15,
+   "minSkillRequired": 10,
+   "healing": {
+    "min": 15,
+    "max": 25
+   },
+   "cooldown": 3000,
+   "words": "SANCTIS",
+   "description": "Cura las heridas del objetivo.",
+   "casterMessage": "Has curado a",
+   "targetMessage": "te ha curado",
+   "selfMessage": "Te has curado",
+   "effects": {
+    "visual": "heal_effect",
+    "sound": "heal_sound"
+   }
+  },
+  "PARALYZE": {
+   "id": 5,
+   "name": "Paralizar",
+   "icon": "🧊",
+   "type": "debuff",
+   "target": "enemy",
+   "manaRequired": 25,
+   "minSkillRequired": 20,
+   "duration": 5000,
+   "cooldown": 10000,
+   "words": "PARALIX",
+   "description": "Paraliza al objetivo temporalmente.",
+   "casterMessage": "Has paralizado a",
+   "targetMessage": "te ha paralizado",
+   "effects": {
+    "visual": "paralyze_effect",
+    "sound": "paralyze_sound"
+   }
+  },
+  "POISON": {
+   "id": 6,
+   "name": "Envenenar",
+   "icon": "☠️",
+   "type": "debuff",
+   "target": "enemy",
+   "manaRequired": 22,
+   "minSkillRequired": 18,
+   "damage": {
+    "min": 3,
+    "max": 5,
+    "ticks": 5,
+    "interval": 2000
+   },
+   "cooldown": 8000,
+   "words": "TOXIS VEN",
+   "description": "Envenena al objetivo, causando daño gradualmente.",
+   "casterMessage": "Has envenenado a",
+   "targetMessage": "te ha envenenado",
+   "effects": {
+    "visual": "poison_effect",
+    "sound": "poison_sound"
+   }
+  },
+  "STRENGTHEN": {
+   "id": 7,
+   "name": "Fuerza",
+   "icon": "💪",
+   "type": "buff",
+   "target": "friendly",
+   "manaRequired": 18,
+   "minSkillRequired": 15,
+   "duration": 30000,
+   "effect": {
+    "damageBuff": 5
+   },
+   "cooldown": 15000,
+   "words": "FORTIS",
+   "description": "Aumenta la fuerza del objetivo temporalmente.",
+   "casterMessage": "Has aumentado la fuerza de",
+   "targetMessage": "te ha aumentado la fuerza",
+   "selfMessage": "Has aumentado tu fuerza",
+   "effects": {
+    "visual": "strengthen_effect",
+    "sound": "strengthen_sound"
+   }
+  },
+  "ANTIDOTE": {
+   "id": 8,
+   "name": "Antídoto",
+   "icon": "💉",
+   "type": "buff",
+   "target": "friendly",
+   "manaRequired": 12,
+   "minSkillRequired": 10,
+   "cooldown": 5000,
+   "words": "NIHIL VED",
+   "description": "Cura el veneno del objetivo.",
+   "casterMessage": "Has curado el veneno de",
+   "targetMessage": "te ha curado el veneno",
+   "selfMessage": "Te has curado el veneno",
+   "effects": {
+    "visual": "antidote_effect",
+    "sound": "antidote_sound"
+   }
+  }
+ },
+ "shops": {
+  "merchant_general": [
+   {
+    "itemType": "POTION_RED",
+    "quantity": 50,
+    "price": 100
+   },
+   {
+    "itemType": "POTION_BLUE",
+    "quantity": 50,
+    "price": 80
+   },
+   {
+    "itemType": "POTION_GREEN",
+    "quantity": 30,
+    "price": 50
+   },
+   {
+    "itemType": "ARROW",
+    "quantity": 500,
+    "price": 5
+   }
+  ],
+  "blacksmith_ullathorpe": [
+   {
+    "itemType": "SWORD",
+    "quantity": 5,
+    "price": 500
+   },
+   {
+    "itemType": "SWORD_IRON",
+    "quantity": 3,
+    "price": 1000
+   },
+   {
+    "itemType": "SHIELD",
+    "quantity": 5,
+    "price": 400
+   },
+   {
+    "itemType": "SHIELD_IRON",
+    "quantity": 3,
+    "price": 800
+   },
+   {
+    "itemType": "ARMOR_LEATHER",
+    "quantity": 5,
+    "price": 800
+   },
+   {
+    "itemType": "ARMOR_PLATE",
+    "quantity": 3,
+    "price": 1500
+   },
+   {
+    "itemType": "ARMOR_PLATE_GOLD",
+    "quantity": 1,
+    "price": 3000
+   },
+   {
+    "itemType": "HELMET_LEATHER",
+    "quantity": 5,
+    "price": 400
+   },
+   {
+    "itemType": "HELMET_FULL",
+    "quantity": 3,
+    "price": 750
+   },
+   {
+    "itemType": "HELMET_GOLD",
+    "quantity": 1,
+    "price": 1500
+   }
+  ],
+  "carpenter_banderbill": [
+   {
+    "itemType": "BOW",
+    "quantity": 5,
+    "price": 600
+   },
+   {
+    "itemType": "BOW_ELVEN",
+    "quantity": 2,
+    "price": 1500
+   },
+   {
+    "itemType": "ARROW",
+    "quantity": 1000,
+    "price": 3
+   }
+  ],
+  "alchemist_market": [
+   {
+    "itemType": "POTION_RED",
+    "quantity": 100,
+    "price": 120
+   },
+   {
+    "itemType": "POTION_BLUE",
+    "quantity": 100,
+    "price": 100
+   },
+   {
+    "itemType": "POTION_GREEN",
+    "quantity": 50,
+    "price": 60
+   }
+  ],
+  "mage_city": [
+   {
+    "itemType": "SPELLBOOK_MAGIC_ARROW",
+    "quantity": 5,
+    "price": 500
+   },
+   {
+    "itemType": "SPELLBOOK_FIREBALL",
+    "quantity": 3,
+    "price": 1000
+   },
+   {
+    "itemType": "SPELLBOOK_HEAL_WOUNDS",
+    "quantity": 5,
+    "price": 800
+   },
+   {
+    "itemType": "SPELLBOOK_PARALYZE",
+    "quantity": 2,
+    "price": 1200
+   },
+   {
+    "itemType": "SPELLBOOK_STRENGTHEN",
+    "quantity": 3,
+    "price": 900
+   },
+   {
+    "itemType": "SCROLL_LIGHTNING",
+    "quantity": 10,
+    "price": 300
+   },
+   {
+    "itemType": "SCROLL_POISON",
+    "quantity": 10,
+    "price": 250
+   },
+   {
+    "itemType": "POTION_BLUE",
+    "quantity": 100,
+    "price": 75
+   }
+  ],
+  "meditation_master": [
+   {
+    "itemType": "POTION_BLUE",
+    "quantity": 100,
+    "price": 50
+   }
+  ]
+ }
+}

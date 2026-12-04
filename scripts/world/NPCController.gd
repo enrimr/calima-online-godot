@@ -10,6 +10,8 @@ class_name NPCController
 signal message(text: String, type: String)
 ## Se abre un diálogo (en móvil, Game cierra el chat para que no se pisen)
 signal dialog_opened
+## El jugador pide comerciar con un NPC con tienda (Game abre el panel de comercio)
+signal trade_requested(npc)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const DIALOG_WIDTH := 480.0
@@ -134,6 +136,8 @@ func _process(_delta: float) -> void:
 		_think(e, player, now)
 
 func _think(e, player, now: int) -> void:
+	if now < int(e.get_meta("paralyzed_until", 0)):
+		return
 	var target_ok: bool = player and player.is_alive and not player.is_ghost
 	var dist := 999
 	if target_ok:
@@ -212,6 +216,7 @@ func attack_at(x: int, y: int) -> bool:
 	var dmg := rng.randi_range(
 		GameConfig.PlayerConfig.BASE_DAMAGE_MIN + player.level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL,
 		GameConfig.PlayerConfig.BASE_DAMAGE_MAX + player.level * GameConfig.PlayerConfig.DAMAGE_PER_LEVEL)
+	dmg += ItemSystem.weapon_damage(player) + strength_bonus(player)
 	e.set_hp(e.hp - dmg)
 	message.emit("Atacas a %s y causas %d de daño!" % [e.display_name, dmg], "combat")
 	if e.hp <= 0:
@@ -229,6 +234,93 @@ func _kill_local_enemy(e) -> void:
 	player.add_experience(xp)
 	player.add_gold(gold)
 	_respawn_queue.append({"at_ms": Time.get_ticks_msec() + _respawn_ms, "type": e.npc_type, "level": e.level})
+
+# ==================== HECHIZOS ====================
+
+static func strength_bonus(player) -> int:
+	return int(player.get_meta("strength_bonus", 0)) if Time.get_ticks_msec() < int(player.get_meta("strength_until", 0)) else 0
+
+## Objetivo más cercano dentro del alcance: NPCs del servidor (online) o enemigos locales
+func nearest_target(max_range: int):
+	var p = game_state.player
+	var best = null
+	var best_d := max_range + 1
+	var list: Array = game_state.synced_npcs.values() if game_state.is_online else game_state.enemies
+	for n in list:
+		if is_instance_valid(n) and n.is_alive:
+			var d: int = abs(n.grid_x - p.grid_x) + abs(n.grid_y - p.grid_y)
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
+
+## Lanza un hechizo (js/systems/MagicSystem.js). free = sin coste de maná (pergaminos).
+## Devuelve true si se lanzó.
+func cast_spell(key: String, free: bool = false) -> bool:
+	var sp := GameData.spell(key)
+	var player = game_state.player
+	if sp.is_empty() or not player:
+		return false
+	if not player.is_alive or player.is_ghost:
+		message.emit("No puedes lanzar hechizos estando muerto.", "warning")
+		return false
+	var now := Time.get_ticks_msec()
+	var cds: Dictionary = player.get_meta("spell_cooldowns", {})
+	if not free and now < int(cds.get(key, 0)):
+		message.emit("%s aún no está listo." % sp.name, "warning")
+		return false
+	var cost := 0 if free else int(sp.get("manaRequired", 0))
+	if player.mana < cost:
+		message.emit("No tienes suficiente maná (%d)." % cost, "warning")
+		return false
+	var target = null
+	if str(sp.get("target", "")) == "enemy":
+		target = nearest_target(int(sp.get("range", 6)))
+		if not target:
+			message.emit("No hay ningún enemigo al alcance de %s." % sp.name, "warning")
+			return false
+	player.consume_mana(cost)
+	cds[key] = now + int(sp.get("cooldown", 0))
+	player.set_meta("spell_cooldowns", cds)
+	player.show_chat_bubble(str(sp.get("words", "")), 1.5)
+	match str(sp.get("type", "")):
+		"heal":
+			var amount := rng.randi_range(int(sp.healing.min), int(sp.healing.max))
+			player.heal(amount)
+			message.emit("✨ %s: recuperas %d de vida." % [sp.name, amount], "info")
+		"buff":
+			if sp.get("effect") is Dictionary and sp.effect.has("damageBuff"):
+				player.set_meta("strength_bonus", int(sp.effect.damageBuff))
+				player.set_meta("strength_until", now + int(sp.get("duration", 30000)))
+				message.emit("✨ %s: +%d de daño durante %ds." % [sp.name, int(sp.effect.damageBuff), int(sp.get("duration", 0)) / 1000], "info")
+			else:
+				player.set_meta("poisoned", false)
+				message.emit("✨ %s: te sientes purificado." % sp.name, "info")
+		"damage":
+			_spell_hit(target, key, rng.randi_range(int(sp.damage.min), int(sp.damage.max)) + player.level)
+		"debuff":
+			if sp.has("duration"):
+				target.set_meta("paralyzed_until", now + int(sp.duration))
+				message.emit("✨ %s: %s queda paralizado." % [sp.name, target.display_name], "combat")
+			if sp.get("damage") is Dictionary:
+				for i in int(sp.damage.get("ticks", 1)):
+					get_tree().create_timer(int(sp.damage.get("interval", 2000)) * (i + 1) / 1000.0).timeout.connect(func():
+						if is_instance_valid(target) and target.is_alive:
+							_spell_hit(target, key, rng.randi_range(int(sp.damage.min), int(sp.damage.max))))
+				message.emit("✨ %s: %s queda envenenado." % [sp.name, target.display_name], "combat")
+	return true
+
+func _spell_hit(target, key: String, dmg: int) -> void:
+	if game_state.is_online:
+		if socket_client:
+			var p = game_state.player
+			socket_client.emit_message("attack_npc", {"instanceId": str(target.id), "weaponType": "magic",
+				"spellId": key, "position": {"x": p.grid_x, "y": p.grid_y}})
+		return
+	target.set_hp(target.hp - dmg)
+	message.emit("✨ %s causa %d de daño a %s." % [GameData.spell(key).name, dmg, target.display_name], "combat")
+	if target.hp <= 0:
+		_kill_local_enemy(target)
 
 # ==================== EVENTOS DEL SERVIDOR ====================
 
@@ -374,8 +466,18 @@ func open_dialog(npc) -> void:
 	row.add_theme_constant_override("h_separation", int(8 * f))
 	row.add_theme_constant_override("v_separation", int(8 * f))
 	box.add_child(row)
+	var has_shop := not GameData.shop(npc.npc_type).is_empty()
+	if has_shop:
+		var tb := Button.new()
+		tb.name = "Trade"
+		tb.text = "Comerciar"
+		tb.custom_minimum_size = Vector2(110 * f, touch)
+		tb.pressed.connect(func():
+			close_dialog()
+			trade_requested.emit(npc))
+		row.add_child(tb)
 	for key in npc.dialogue:
-		if key == "greeting" or key == "farewell":
+		if key == "greeting" or key == "farewell" or (key == "trade" and has_shop):
 			continue
 		var b := Button.new()
 		b.text = str(key).capitalize()
