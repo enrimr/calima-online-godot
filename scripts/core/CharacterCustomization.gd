@@ -138,6 +138,23 @@ static func get_character_class(id: String) -> Dictionary:
 	return CLASSES.WARRIOR  # Default
 
 
+# ==================== MAGIA POR CLASE ====================
+## Clases que pueden aprender y lanzar hechizos (como en Argentum Online:
+## guerrero, arquero, cazador, trabajador, ladrón, bandido y pirata no usan magia)
+const SPELLCASTER_CLASSES := ["mage", "cleric", "paladin", "bard", "druid", "assassin"]
+
+## Acepta el id interno ("mage") o el del servidor ("mago"). Sin clase (partida
+## local sin personaje) se permite para no bloquear el juego offline.
+static func can_cast_spells(class_id: String) -> bool:
+	var id := class_id.strip_edges().to_lower()
+	if id == "":
+		return true
+	for k in CLASS_SERVER_IDS:
+		if CLASS_SERVER_IDS[k] == id:
+			id = k
+			break
+	return SPELLCASTER_CLASSES.has(id)
+
 # ==================== MAPEO CON EL SERVIDOR ====================
 # El servidor guarda la raza como número (1=humano, 2=enano, 3=criatura) y
 # el front web envía las clases en español: usamos el mismo contrato.

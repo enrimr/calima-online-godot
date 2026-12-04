@@ -32,7 +32,15 @@ func _draw() -> void:
 					draw_rect(Rect2(rect.position + Vector2(ts * 0.3, ts * 0.4), Vector2(3, 3)),
 						WorldMaps.tile_color(tile).darkened(0.15))
 			if y < doors.size() and x < doors[y].size() and doors[y][x] > 0:
-				draw_rect(rect.grow(-4), WorldMaps.tile_color(16))
+				var door: int = doors[y][x]
+				if WorldMaps.is_closed_door(door):
+					draw_rect(rect.grow(-4), WorldMaps.tile_color(16))
+					draw_circle(rect.position + Vector2(ts * (0.7 if door == 16 else 0.3), ts * 0.5), 2.0, Color("d4af37"))
+				else:
+					# Puerta abierta: hueco oscuro y la hoja plegada a un lado
+					draw_rect(rect.grow(-4), Color(0.12, 0.09, 0.06))
+					var leaf_x := rect.position.x + (4.0 if door == 9 else ts - 9.0)
+					draw_rect(Rect2(leaf_x, rect.position.y + 4, 5, ts - 8), WorldMaps.tile_color(9))
 			if y < windows.size() and x < windows[y].size() and windows[y][x] > 0:
 				draw_rect(rect.grow(-8), WorldMaps.tile_color(13))
 			if y < props.size() and x < props[y].size() and props[y][x] > 0:

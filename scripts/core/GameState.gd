@@ -94,10 +94,10 @@ func reset_game_state() -> void:
 	print("🔄 Estado del juego reseteado")
 
 # Función auxiliar para verificar si un tile es caminable
-func is_walkable(x: int, y: int) -> bool:
+func is_walkable(x: int, y: int, allow_doors: bool = false) -> bool:
 	# Mapas del servidor: mismas reglas que MapManager.isWalkable
 	if not map_layers.is_empty():
-		return WorldMaps.is_walkable(map_layers, x, y)
+		return WorldMaps.is_walkable(map_layers, x, y, allow_doors)
 	if map.is_empty() or y < 0 or y >= map.size() or x < 0 or x >= map[y].size():
 		return false
 	return WorldMaps.WALKABLE_BASE.has(int(map[y][x]))

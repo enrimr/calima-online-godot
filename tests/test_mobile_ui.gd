@@ -35,6 +35,29 @@ func _initialize() -> void:
 	check(hud.bottom_y() < controls_top, "HUD por encima de los controles")
 	game._update_ui()
 	check(hud.info_text().begins_with("Nv "), "HUD muestra nivel/oro/mapa")
+	hud.update_stats(50, 100, 20, 40, 3, 0, "x", Vector2i.ZERO, 30, 120)
+	check(hud.xp == 30 and hud.max_xp == 120, "HUD muestra la barra de experiencia")
+
+	# Botón HECHIZO: solo con clase mágica y algún hechizo aprendido
+	var pl = game.game_state.player
+	var mc = game.mobile_controls
+	pl.spells = []
+	pl.character_class = "mago"
+	game._update_ui()
+	check(mc.get_button("spell").hidden, "sin hechizos no hay botón HECHIZO")
+	pl.spells = [{"spellId": "magic_missile", "slot": 1}]
+	game._update_ui()
+	check(not mc.get_button("spell").hidden, "mago con hechizo aprendido ve el botón HECHIZO")
+	var sb: Dictionary = mc.get_button("spell")
+	for other in ["attack", "interact", "chat"]:
+		check(sb.pos.distance_to(mc.get_button(other).pos) >= mc.button_radius * 2.0, "HECHIZO no se solapa con %s" % other)
+	check(hud.bottom_y() < mc.controls_top(), "HUD por encima de los controles con HECHIZO")
+	pl.character_class = "guerrero"
+	game._update_ui()
+	check(mc.get_button("spell").hidden, "el guerrero no ve el botón HECHIZO")
+	pl.spells = []
+	pl.character_class = ""
+	game._update_ui()
 
 	# Chat: oculto al empezar, el botón CHAT lo abre y lo cierra
 	var chat = game.ui_layer.get_node("ChatBox")

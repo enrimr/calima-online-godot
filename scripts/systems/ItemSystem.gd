@@ -207,6 +207,8 @@ static func use_item(player, id: String) -> Dictionary:
 	var type := str(it.get("type", ""))
 	if type == "spell":
 		var key := str(it.get("spellKey", ""))
+		if not CharacterCustomization.can_cast_spells(str(player.character_class)):
+			return {"ok": false, "message": "Tu clase no puede aprender hechizos."}
 		if has_spell(player, key):
 			return {"ok": false, "message": "Ya conoces el hechizo %s." % spell_name(key)}
 		if not learn_spell(player, key):
