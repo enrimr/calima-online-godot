@@ -78,8 +78,42 @@ func _initialize() -> void:
 	click.pressed = false
 	mc2._input(click)
 	_check(not Input.is_action_pressed("move_left"), "soltar ratón libera move_left")
+	# Móvil real: Godot entrega primero el clic emulado y después el toque (mismo dedo)
+	var mc3 := MobileControls.new()
+	root.add_child(mc3)
+	await process_frame
+	var right := mc3._joy_center + Vector2(mc3.pad_radius * 0.6, 0)
+	var up := mc3._joy_center + Vector2(0, -mc3.pad_radius * 0.6)
+	var mclick := InputEventMouseButton.new()
+	mclick.button_index = MOUSE_BUTTON_LEFT
+	mclick.pressed = true
+	mclick.position = right
+	mc3._input(mclick)
+	var t3 := InputEventScreenTouch.new()
+	t3.index = 0
+	t3.pressed = true
+	t3.position = right
+	mc3._input(t3)
+	_check(Input.is_action_pressed("move_right"), "clic emulado + toque: derecha")
+	mclick.pressed = false
+	mc3._input(mclick)
+	t3.pressed = false
+	mc3._input(t3)
+	_check(not Input.is_action_pressed("move_right"), "al soltar el dedo no se queda bloqueado a la derecha")
+	t3.pressed = true
+	t3.position = up
+	mc3._input(t3)
+	_check(Input.is_action_pressed("move_up") and not Input.is_action_pressed("move_right"), "luego se puede ir hacia otro lado")
+	# Fin de toque perdido: un toque nuevo en la cruceta la retoma
+	t3.index = 2
+	t3.position = right
+	mc3._input(t3)
+	_check(Input.is_action_pressed("move_right") and not Input.is_action_pressed("move_up"), "toque nuevo retoma la cruceta")
+	mc3.release_all()
+	_check(not Input.is_action_pressed("move_right"), "release_all suelta la dirección")
 	mc.queue_free()
 	mc2.queue_free()
+	mc3.queue_free()
 	print("NPCEntity")
 	var npc := NPCEntity.new()
 	npc.setup_town({"type": "guard", "name": "Guardia", "x": 5, "y": 5})

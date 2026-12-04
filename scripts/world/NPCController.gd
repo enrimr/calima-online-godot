@@ -286,26 +286,35 @@ func _try_step(e, step: Vector2i) -> void:
 			e.move_to(x, y)
 			return
 
+## Como en el web (enterGhostMode): al morir quedas como fantasma donde caíste y tienes
+## que ir a un sacerdote para resucitar (no hay resurrección automática).
 func _on_local_player_died(killer: String) -> void:
 	if game_state.is_online:
 		if _awaiting_resurrection:
 			return
 		_awaiting_resurrection = true
-	message.emit("Has muerto a manos de %s. Resucitarás en la ciudad..." % killer, "error")
-	await get_tree().create_timer(3.0).timeout
-	var game = get_parent()
-	if game and game.has_method("change_map"):
-		game.change_map(WorldMaps.DEFAULT_MAP, -1, -1)
-		var sp: Dictionary = game_state.map_layers.get("spawn", {})
-		if sp.has("x"):
-			var pos := WorldMaps.find_walkable_near(game_state.map_layers, int(sp.x), int(sp.y))
-			game_state.player.set_grid_position(pos.x, pos.y)
-	if game_state.is_online and socket_client:
+	message.emit("💀 ¡Has muerto a manos de %s! Ahora eres un fantasma." % killer, "error")
+	message.emit("⛪ Busca un sacerdote para resucitarte.", "warning")
+
+## ¿Puede este NPC resucitar? (NPCTypes.js: services.canResurrect, solo el sacerdote)
+static func can_resurrect(npc) -> bool:
+	return npc != null and str(npc.npc_type).begins_with("priest")
+
+## Opción «Resucitar» del sacerdote (NPC.resurrectPlayer en el web, gratis)
+func resurrect_with(npc) -> bool:
+	var player = game_state.player
+	if not player or not player.is_ghost or not can_resurrect(npc):
+		return false
+	close_dialog()
+	if game_state.is_online:
 		# Online solo revive el servidor (no acepta que un fantasma declare vida): se lo pedimos
-		socket_client.resurrect()
-		return
-	game_state.player.resurrect()
-	message.emit("Has resucitado.", "info")
+		if socket_client:
+			_awaiting_resurrection = true
+			socket_client.resurrect()
+		return true
+	player.resurrect()
+	message.emit("⛪ %s: ¡Resucitado! Tu alma ha vuelto a tu cuerpo." % npc.display_name, "info")
+	return true
 
 ## Online: la vida llega a 0 por daño del servidor (NPCs, guardias, veneno, correcciones)
 func _check_online_death(killer: String) -> void:
@@ -339,11 +348,11 @@ func _on_my_state_changed(data: Dictionary) -> void:
 var _awaiting_resurrection := false
 
 func _on_resurrect_result(data: Dictionary) -> void:
-	_awaiting_resurrection = false
 	var player = game_state.player
 	if not player:
 		return
 	if data.get("success", false) or str(data.get("reason", "")) == "Ya estás vivo":
+		_awaiting_resurrection = false
 		player.resurrect()
 		if data.has("maxHp"):
 			player.max_hp = int(data.maxHp)
@@ -803,6 +812,13 @@ func open_dialog(npc) -> void:
 	row.add_theme_constant_override("h_separation", int(8 * f))
 	row.add_theme_constant_override("v_separation", int(8 * f))
 	box.add_child(row)
+	if can_resurrect(npc) and game_state.player and game_state.player.is_ghost:
+		var rb := Button.new()
+		rb.name = "Resurrect"
+		rb.text = "Resucitar"
+		rb.custom_minimum_size = Vector2(110 * f, touch)
+		rb.pressed.connect(func(): resurrect_with(npc))
+		row.add_child(rb)
 	var has_shop := not GameData.shop(npc.npc_type).is_empty()
 	if has_shop:
 		var tb := Button.new()

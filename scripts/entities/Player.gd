@@ -294,7 +294,8 @@ func _update_direction_indicator() -> void:
 			indicator.size = Vector2(8, 4)
 
 func _physics_process(delta: float) -> void:
-	if not is_alive or is_ghost:
+	# Los fantasmas también caminan (tienen que llegar hasta un sacerdote)
+	if not is_alive and not is_ghost:
 		return
 	
 	# Control de movimiento
@@ -490,6 +491,7 @@ func die(killer_name: String = "") -> void:
 	is_alive = false
 	is_ghost = true
 	hp = 0
+	modulate.a = 0.5  # aspecto de fantasma
 	
 	died.emit()
 	
@@ -501,6 +503,7 @@ func die(killer_name: String = "") -> void:
 func resurrect() -> void:
 	is_alive = true
 	is_ghost = false
+	modulate.a = 1.0
 	hp = max_hp
 	mana = max_mana
 	

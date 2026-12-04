@@ -98,7 +98,14 @@ func set_chat_state(open: bool, unread: bool) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		_touch_seen = true
+		if not _touch_seen:
+			_touch_seen = true
+			# Godot emula el ratón desde el toque y entrega ese clic ANTES que el propio toque:
+			# lo que haya cogido ese clic pasa a ser del dedo; si no, al soltar el dedo
+			# nadie lo liberaba y la dirección se quedaba bloqueada.
+			if _adopt_mouse_touch(event.index) and event.pressed:
+				get_viewport().set_input_as_handled()
+				return
 		_handle_touch(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag:
 		_touch_seen = true
@@ -118,15 +125,47 @@ func _input(event: InputEvent) -> void:
 			_update_joystick(event.position)
 			get_viewport().set_input_as_handled()
 
+## Pasa al dedo `index` la cruceta/botones que tenía el ratón emulado. Devuelve true si había algo.
+func _adopt_mouse_touch(index: int) -> bool:
+	_mouse_down = false
+	var adopted := false
+	if _joy_touch == MOUSE_INDEX:
+		_joy_touch = index
+		adopted = true
+	for b in _buttons:
+		if b.touch == MOUSE_INDEX:
+			b.touch = index
+			adopted = true
+	return adopted
+
+## Suelta todo (p. ej. si la ventana pierde el foco y no llega el fin del toque)
+func release_all() -> void:
+	_joy_touch = -1
+	_knob = Vector2.ZERO
+	_mouse_down = false
+	_set_direction("")
+	for b in _buttons:
+		if b.touch != -1:
+			b.touch = -1
+			_on_button(b, false)
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release_all()
+
 func _handle_touch(index: int, pos: Vector2, pressed: bool) -> void:
 	if pressed:
-		if _joy_touch == -1 and pos.distance_to(_joy_center) <= pad_radius * 1.35:
+		# Un toque nuevo en la cruceta siempre la toma (aunque se perdiera el fin del anterior)
+		if pos.distance_to(_joy_center) <= pad_radius * 1.35:
 			_joy_touch = index
 			_update_joystick(pos)
 			get_viewport().set_input_as_handled()
 			return
 		for b in _buttons:
-			if b.touch == -1 and pos.distance_to(b.pos) <= button_radius * 1.25:
+			if pos.distance_to(b.pos) <= button_radius * 1.25:
+				if b.touch != -1:
+					_on_button(b, false)
 				b.touch = index
 				_on_button(b, true)
 				get_viewport().set_input_as_handled()
