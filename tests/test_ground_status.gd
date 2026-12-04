@@ -82,6 +82,26 @@ func _initialize() -> void:
 	p.criminal_points = 80
 	nc._on_guard_justice({"reduction": 8, "oldStatus": 80, "criminalStatus": 72, "guardName": "Guardia"})
 	_check(p.criminal_points == 72, "guard_justice reduce la criminalidad")
+	print("Guardias atacables online")
+	var was_online: bool = gs.is_online
+	gs.is_online = true
+	_check(nc.guard_id(guard) == "newbie_city#0", "id del guardia = mapa#índice")
+	_check(nc.server_npc("newbie_city#0") == guard, "server_npc encuentra al guardia")
+	_check(nc.target_id(guard) == "newbie_city#0", "target_id usa el id del guardia")
+	nc._on_guard_hp_changed({"guardId": "newbie_city#0", "map": "newbie_city", "index": 0, "hp": 150, "maxHp": 200})
+	_check(guard.hp == 150 and guard.max_hp == 200, "guard_hp_changed actualiza la vida")
+	nc._on_npc_status_changed({"instanceId": "newbie_city#0", "effect": "paralyzed", "active": true, "duration": 5000})
+	_check(int(guard.get_meta("paralyzed_until", 0)) > 0, "parálisis del guardia")
+	nc._on_guard_died({"guardId": "newbie_city#0", "map": "newbie_city", "index": 0})
+	_check(not guard.is_alive and nc._guards().is_empty(), "guard_died lo quita de los objetivos")
+	nc._on_guard_respawned({"guardId": "newbie_city#0", "map": "newbie_city", "index": 0, "x": 20, "y": 3, "hp": 200, "maxHp": 200})
+	_check(guard.is_alive and guard.hp == 200 and guard.grid_x == 20, "guard_respawned lo revive")
+	gs.player = p
+	p.is_alive = true
+	p.hp = 90
+	nc._on_hp_corrected({"hp": 40, "maxHp": 100})
+	_check(p.hp == 40, "hp_corrected aplica la vida del servidor")
+	gs.is_online = was_online
 	gs.npcs.erase(guard)
 	quit(1 if failures > 0 else 0)
 
