@@ -119,5 +119,41 @@ func _initialize() -> void:
 	game.queue_free()
 	await process_frame
 
+	print("Apariencias")
+	for t in EnemyTypes.STATS:
+		_check(NPCEntity.resolve_look("enemy", t, "", true) == t, "enemigo %s tiene aspecto propio" % t)
+	_check(NPCEntity.resolve_look("synced", "", "Troll de montaña", true) == "mountain_troll", "online: nombre más específico gana (troll de montaña)")
+	_check(NPCEntity.resolve_look("synced", "", "Lobo gris", true) == "wolf", "online: 'Lobo gris' se dibuja como lobo")
+	_check(NPCEntity.resolve_look("synced", "", "Cosa rara", true) == "monster", "online: tipo desconocido → criatura genérica")
+	_check(NPCEntity.resolve_look("synced", "", "Guardia Real", false) == "guard", "online: NPC pacífico por nombre → rol")
+	var role_by_type := {}
+	for map_id in WorldMaps.list_maps():
+		for n in WorldMaps.get_map(map_id).get("npcs", []):
+			if n is Dictionary and n.has("type"):
+				role_by_type[str(n.type)] = NPCEntity.resolve_look("town", str(n.type), str(n.get("name", "")), false)
+	for t in role_by_type:
+		_check(role_by_type[t] != "", "NPC %s tiene aspecto de oficio (%s)" % [t, role_by_type[t]])
+	_check(NPCEntity.resolve_look("town", "training_master", "", false) == "trainer", "training_master → entrenador")
+	var drawn: Array = []
+	for t in EnemyTypes.STATS.keys() + ["monster"]:
+		var en := NPCEntity.new()
+		if t == "monster":
+			en.setup_synced({"name": "Cosa rara", "behavior": {"hostile": true}})
+		else:
+			en.setup_enemy(t, 2, 1, 1)
+		en.heading = 3
+		root.add_child(en)
+		drawn.append(en)
+	for t in role_by_type:
+		var n := NPCEntity.new()
+		n.setup_town({"type": t, "name": t, "x": 1, "y": 1})
+		root.add_child(n)
+		drawn.append(n)
+	await process_frame
+	await process_frame
+	_check(drawn.size() > 20, "se dibujan todos los aspectos sin errores (%d)" % drawn.size())
+	for d in drawn:
+		d.queue_free()
+
 	print("OK (%d fallos)" % failures if failures == 0 else "FALLOS: %d" % failures)
 	quit(1 if failures > 0 else 0)

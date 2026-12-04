@@ -23,6 +23,7 @@ var home: Vector2i = Vector2i.ZERO
 var next_move_ms: int = 0
 var next_attack_ms: int = 0
 var _flash := 0.0
+var look: String = ""  # aspecto: rol de ciudad o tipo de enemigo (ver resolve_look)
 var heading: int = 0  # 0 Sur, 1 Norte, 2 Este, 3 Oeste (como Player.heading)
 
 const TOWN_COLORS := {
@@ -44,6 +45,7 @@ func setup_town(data: Dictionary) -> void:
 	for key in TOWN_COLORS:
 		if npc_type.begins_with(key):
 			body_color = Color(TOWN_COLORS[key])
+	look = resolve_look(kind, npc_type, display_name, false)
 	set_grid(int(data.get("x", 0)), int(data.get("y", 0)))
 	home = Vector2i(grid_x, grid_y)
 
@@ -57,6 +59,7 @@ func setup_enemy(type: String, lvl: int, x: int, y: int) -> void:
 	max_hp = hp
 	hostile = true
 	body_color = Color(str(stats.color))
+	look = resolve_look(kind, npc_type, display_name, true)
 	home = Vector2i(x, y)
 	set_grid(x, y)
 
@@ -74,6 +77,7 @@ func setup_synced(data: Dictionary) -> void:
 	hostile = bool(beh.get("hostile", true))
 	is_alive = bool(data.get("isAlive", true))
 	body_color = _color_for_name(display_name, hostile)
+	look = resolve_look(kind, npc_type, display_name, hostile)
 	var pos: Dictionary = data.get("position", {}) if data.get("position") is Dictionary else {}
 	set_grid(int(pos.get("x", 0)), int(pos.get("y", 0)))
 	queue_redraw()
@@ -115,38 +119,25 @@ func die() -> void:
 func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash -= delta
-		queue_redraw()
+		# Destello rojo al recibir daño (sin tocar modulate, que usa la animación de muerte)
+		self_modulate = Color(1, 0.45, 0.45) if _flash > 0.0 else Color.WHITE
 
-## Mismo formato que el jugador (Player.gd): bloque de túnica con sombras y brillo,
-## cabeza rectangular con color de piel y ojos de 2x2 que miran hacia `heading`.
+## Aspecto según quién es: cada oficio de ciudad lleva su ropa y herramienta
+## (casco y lanza el guardia, mandil y martillo el herrero...) y cada enemigo
+## tiene su propia silueta (cuadrúpedos, arañas, murciélagos, limos, gólems...).
+## Todo con primitivas de _draw para que siga siendo barato en móvil.
 func _draw() -> void:
 	var ts := float(GameConfig.TILE_SIZE)
-	var flash := _flash > 0.0
-	var humanoid := kind == "town" or not hostile
-	var tunic := body_color if not flash else Color(1, 0.4, 0.4)
-	var skin := skin_color() if humanoid else body_color.lightened(0.25)
-	if flash:
-		skin = Color(1, 0.6, 0.6)
-	var size := Vector2(ts - 4, ts - 4)
-	var o := Vector2(2, 2)
 	# Sombra en el suelo
 	draw_rect(Rect2(Vector2(4, ts - 6), Vector2(ts - 8, 4)), Color(0, 0, 0, 0.3))
-	# Túnica con sombra lateral, inferior y brillo (como el jugador)
-	draw_rect(Rect2(o, size), tunic)
-	draw_rect(Rect2(o + Vector2(size.x - 4, size.y * 0.4), Vector2(4, size.y * 0.6)), tunic.darkened(0.4))
-	draw_rect(Rect2(o + Vector2(0, size.y - 4), Vector2(size.x, 4)), tunic.darkened(0.5))
-	var hl := tunic.lightened(0.3)
-	hl.a = 0.4
-	draw_rect(Rect2(o + Vector2(2, size.y * 0.4), Vector2(6, size.y * 0.3)), hl)
-	# Cabeza
-	var head_pos := o + Vector2(size.x * 0.075, size.y * 0.05)
-	var head_size := Vector2(size.x * 0.85, size.y * 0.45)
-	draw_rect(Rect2(head_pos, head_size), skin)
-	_draw_headgear(head_pos, head_size)
-	# Ojos según la dirección
-	var eye_col := Color("d02020") if (hostile and kind != "town") else Color.BLACK
-	for e in eye_offsets(heading):
-		draw_rect(Rect2(head_pos + e, Vector2(2, 2)), eye_col)
+	var lk := look
+	if lk == "":
+		lk = resolve_look(kind, npc_type, display_name, hostile)
+	if CREATURE_LOOKS.has(lk):
+		_draw_creature(lk)
+	else:
+		_draw_person(lk)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Indicador de "se puede hablar": bocadillo con puntos sobre la cabeza
 	if kind == "town":
 		var b := Vector2(ts * 0.5, -ts * 0.42)
@@ -169,6 +160,330 @@ func _draw() -> void:
 	draw_string(font, tpos + Vector2(1, 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.BLACK)
 	draw_string(font, tpos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd34d") if kind == "town" else Color.WHITE)
 
+## Aspecto visual de un NPC: rol de ciudad ("guard", "priest"...), tipo de enemigo
+## de EnemyTypes ("wolf", "dragon"...) o "" (aldeano / criatura genérica).
+static func resolve_look(k: String, type: String, n: String, is_hostile: bool) -> String:
+	var t := type.to_lower()
+	if EnemyTypes.STATS.has(t):
+		return t
+	var lower := n.to_lower()
+	if k != "town":
+		# Primero el nombre más largo ("Troll de montaña" antes que "Troll")
+		var best := ""
+		var best_len := 0
+		for key in EnemyTypes.STATS:
+			var en := str(EnemyTypes.STATS[key].name).to_lower()
+			for cand in [en, str(key).replace("_", " "), str(key)]:
+				if (lower.contains(cand) or t.contains(str(key))) and cand.length() > best_len:
+					best = str(key)
+					best_len = cand.length()
+		if best != "":
+			return best
+	for key in ROLE_BY_PREFIX:
+		if t.begins_with(key):
+			return ROLE_BY_PREFIX[key]
+	for word in ROLE_BY_NAME:
+		if lower.contains(word):
+			return ROLE_BY_NAME[word]
+	return "monster" if (is_hostile and k != "town") else ""
+
+const ROLE_BY_PREFIX := {
+	"banker": "banker", "blacksmith": "blacksmith", "merchant": "merchant", "alchemist": "alchemist",
+	"trainer": "trainer", "training": "trainer", "priest": "priest", "guard": "guard", "guide": "guide",
+	"recruiter_kingdom": "recruiter_kingdom", "recruiter_armada": "recruiter_armada", "recruiter": "recruiter_kingdom",
+}
+const ROLE_BY_NAME := {
+	"banquer": "banker", "herrer": "blacksmith", "mercader": "merchant", "alquimist": "alchemist",
+	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
+	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
+}
+const CREATURE_LOOKS := ["wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "elemental", "cave_golem", "skeleton", "monster"]
+
+## Ropa y piel por rol/raza: [túnica, piel]
+const PERSON_COLORS := {
+	"banker": ["34344a", "f5d0a9"], "blacksmith": ["7a4a2a", "c68642"], "merchant": ["2f7d4a", "e0ac69"],
+	"alchemist": ["6b2f90", "ffdeba"], "trainer": ["c0502a", "8d5524"], "priest": ["f2f2e6", "f5d0a9"],
+	"guard": ["8a929c", "e0ac69"], "guide": ["3f6fa6", "ffdeba"], "recruiter_kingdom": ["2d4fa0", "f5d0a9"],
+	"recruiter_armada": ["1f2f55", "c68642"],
+	"goblin": ["6b5030", "4f8a3a"], "orc": ["4a3a2a", "3f6b2a"], "bandit": ["3a3028", "e0ac69"],
+	"troll": ["5a4630", "5d7052"], "cave_troll": ["3a3a30", "4c5a48"], "mountain_troll": ["e8eef2", "52625a"],
+	"mountain_giant": ["6a5038", "c9a27a"], "demon": ["2a1018", "8a1c2b"], "ancient_guardian": ["c8a640", "c8a640"],
+}
+## Escala de la silueta humanoide (los grandes desbordan un poco la casilla)
+const PERSON_SCALE := {
+	"goblin": 0.72, "orc": 1.05, "troll": 1.18, "cave_troll": 1.12, "mountain_troll": 1.2,
+	"mountain_giant": 1.3, "ancient_guardian": 1.12, "demon": 1.05,
+}
+
+func _r(x: float, y: float, w: float, h: float, c: Color) -> void:
+	draw_rect(Rect2(x, y, w, h), c)
+
+func _poly(pts: Array, c: Color) -> void:
+	draw_colored_polygon(PackedVector2Array(pts), c)
+
+## Humanoide de frente (mismo formato que el jugador) con ropa y accesorios del rol.
+func _draw_person(lk: String) -> void:
+	var ts := float(GameConfig.TILE_SIZE)
+	var cols: Array = PERSON_COLORS.get(lk, [body_color.to_html(false), "ffdeba"])
+	var tunic := Color(cols[0])
+	var skin := Color(cols[1])
+	var s: float = PERSON_SCALE.get(lk, 1.0)
+	# Escala anclada a los pies (centro inferior de la casilla)
+	draw_set_transform(Vector2(ts * 0.5 * (1.0 - s), (ts - 2) * (1.0 - s)), 0.0, Vector2(s, s))
+	# Capas detrás del cuerpo
+	match lk:
+		"demon":  # alas de murciélago
+			_poly([Vector2(6, 10), Vector2(-6, 2), Vector2(-4, 18), Vector2(6, 20)], Color("4a0f18"))
+			_poly([Vector2(26, 10), Vector2(38, 2), Vector2(36, 18), Vector2(26, 20)], Color("4a0f18"))
+		"guide", "recruiter_armada":  # capa
+			_r(1, 14, 30, 16, tunic.darkened(0.35))
+	# Túnica con sombra lateral, inferior y brillo (como el jugador)
+	_r(2, 2, 28, 28, tunic)
+	_r(26, 13.2, 4, 16.8, tunic.darkened(0.4))
+	_r(2, 26, 28, 4, tunic.darkened(0.5))
+	var hl := tunic.lightened(0.3)
+	hl.a = 0.4
+	_r(4, 13.2, 6, 8.4, hl)
+	# Cabeza
+	var hp_ := Vector2(4.1, 3.4)
+	var hs := Vector2(23.8, 12.6)
+	if lk == "ancient_guardian":
+		skin = Color("b8962e")
+	draw_rect(Rect2(hp_, hs), skin)
+	_draw_outfit(lk, tunic, skin, hp_, hs)
+	# Ojos según la dirección
+	var eye_col := Color.BLACK
+	if hostile and kind != "town":
+		eye_col = Color("d02020")
+	match lk:
+		"demon", "cave_troll":
+			eye_col = Color("ffd030")
+		"ancient_guardian":
+			eye_col = Color("60d0ff")
+	if lk != "bandit" or heading != 1:
+		for e in eye_offsets(heading):
+			draw_rect(Rect2(hp_ + e, Vector2(2, 2)), eye_col)
+	_draw_face_extra(lk, hp_, hs)
+
+## Ropa, sombreros y herramientas que identifican a cada uno
+func _draw_outfit(lk: String, tunic: Color, skin: Color, hp_: Vector2, hs: Vector2) -> void:
+	var gold := Color("e6c050")
+	var steel := Color("9aa3ad")
+	var wood := Color("6b4a2a")
+	match lk:
+		"banker":  # traje, camisa, botones de oro, sombrero de copa y moneda
+			_poly([Vector2(12, 16), Vector2(20, 16), Vector2(16, 24)], Color.WHITE)
+			_r(15, 22, 2, 2, gold); _r(15, 26, 2, 2, gold)
+			_r(hp_.x + 2, hp_.y - 2, hs.x - 4, 3, Color("15151c"))
+			_r(hp_.x + 5, hp_.y - 9, hs.x - 10, 8, Color("15151c"))
+			_r(hp_.x + 5, hp_.y - 3, hs.x - 10, 2, gold)
+			draw_circle(Vector2(30, 22), 3.5, gold); draw_circle(Vector2(30, 22), 2, Color("b08a20"))
+		"blacksmith":  # calvo con barba, mandil de cuero y martillo
+			_r(hp_.x, hp_.y + hs.y - 3, hs.x, 3, Color("2a1a10"))
+			_r(9, 16, 14, 14, Color("4a3a2a")); _r(9, 16, 14, 2, Color("2a1e14"))
+			_r(29, 14, 2, 14, wood); _r(26, 11, 8, 5, Color("5a5f66"))
+		"merchant":  # sombrero de ala ancha, cinturón con bolsa y fardo
+			_r(hp_.x - 3, hp_.y - 1, hs.x + 6, 3, Color("7a5a30"))
+			_r(hp_.x + 4, hp_.y - 6, hs.x - 8, 6, Color("7a5a30"))
+			_r(2, 22, 28, 2, Color("3a2a18")); _r(20, 23, 5, 5, Color("a07a40"))
+			_r(-2, 12, 6, 10, Color("a08050"))
+		"alchemist":  # sombrero puntiagudo con estrella y matraz verde
+			var c := tunic.darkened(0.25)
+			_r(hp_.x - 2, hp_.y - 1, hs.x + 4, 2, c)
+			_poly([hp_ + Vector2(3, -1), hp_ + Vector2(hs.x - 3, -1), hp_ + Vector2(hs.x * 0.5 + 4, -12)], c)
+			_r(hp_.x + hs.x * 0.5 - 1, hp_.y - 6, 2, 2, gold)
+			_r(28, 16, 3, 3, Color("d8e0e0")); draw_circle(Vector2(29.5, 22), 3.5, Color("40e070"))
+		"trainer":  # cinta roja en la frente, cinturón negro y espada
+			_r(hp_.x, hp_.y + 1, hs.x, 3, Color("d02020")); _r(hp_.x + hs.x, hp_.y + 2, 4, 2, Color("d02020"))
+			_poly([Vector2(16, 16), Vector2(10, 22), Vector2(22, 22)], skin.darkened(0.1))
+			_r(2, 22, 28, 3, Color("181818"))
+			_r(31, 8, 2, 16, steel); _r(29, 23, 6, 2, gold); _r(31, 25, 2, 4, wood)
+		"priest":  # capucha, estola dorada y cruz
+			var hood := Color("e6e0c8")
+			_r(hp_.x - 1, hp_.y - 2, hs.x + 2, 3, hood)
+			_r(hp_.x - 1, hp_.y, 2, hs.y, hood); _r(hp_.x + hs.x - 1, hp_.y, 2, hs.y, hood)
+			_r(8, 16, 3, 14, gold); _r(21, 16, 3, 14, gold)
+			_r(15, 18, 2, 8, gold); _r(12, 20, 8, 2, gold)
+		"guard":  # armadura, tabardo azul, casco con cresta, lanza y escudo
+			_r(10, 16, 12, 14, Color("2d4fa0")); _r(15, 18, 2, 6, gold)
+			_r(hp_.x - 1, hp_.y - 2, hs.x + 2, 4, steel)
+			_r(hp_.x + hs.x * 0.5 - 1, hp_.y - 6, 2, 4, Color("c03030"))
+			_r(30, -4, 2, 34, wood); _poly([Vector2(29, -4), Vector2(33, -4), Vector2(31, -10)], steel)
+			_r(-3, 15, 7, 10, Color("2d4fa0")); _r(-3, 15, 7, 2, steel)
+		"guide":  # sombrero de viajero, bastón y mapa
+			_r(hp_.x - 3, hp_.y - 1, hs.x + 6, 2, Color("5a3a20"))
+			_r(hp_.x + 3, hp_.y - 5, hs.x - 6, 5, Color("5a3a20")); _r(hp_.x + 3, hp_.y - 2, hs.x - 6, 1, Color("c03030"))
+			_r(-1, 2, 2, 28, wood); draw_circle(Vector2(0, 2), 2.5, Color("80c0ff"))
+			_r(18, 18, 8, 6, Color("efe2b8")); _r(20, 20, 4, 1, Color("a07a40"))
+		"recruiter_kingdom":  # tabardo real con corona y gorra con pluma
+			_r(9, 16, 14, 14, Color("c8a640")); _r(10, 17, 12, 12, tunic.lightened(0.1))
+			_poly([Vector2(12, 24), Vector2(12, 20), Vector2(14, 22), Vector2(16, 19), Vector2(18, 22), Vector2(20, 20), Vector2(20, 24)], gold)
+			_r(hp_.x + 1, hp_.y - 3, hs.x - 2, 4, Color("8a1c2b"))
+			_poly([hp_ + Vector2(hs.x - 4, -2), hp_ + Vector2(hs.x + 4, -10), hp_ + Vector2(hs.x, -1)], Color.WHITE)
+		"recruiter_armada":  # casaca naval con charreteras y tricornio
+			_r(1, 15, 6, 3, gold); _r(25, 15, 6, 3, gold)
+			_r(15, 17, 2, 13, gold)
+			_poly([hp_ + Vector2(-4, 1), hp_ + Vector2(hs.x + 4, 1), hp_ + Vector2(hs.x * 0.5, -8)], Color("15151c"))
+			_r(hp_.x + hs.x * 0.5 - 1, hp_.y - 5, 2, 2, gold)
+		"goblin":  # orejas puntiagudas enormes y daga
+			_poly([hp_ + Vector2(0, 3), hp_ + Vector2(-9, -3), hp_ + Vector2(0, 8)], skin)
+			_poly([hp_ + Vector2(hs.x, 3), hp_ + Vector2(hs.x + 9, -3), hp_ + Vector2(hs.x, 8)], skin)
+			_r(30, 16, 2, 7, steel); _r(29, 23, 4, 3, wood)
+		"orc":  # pelo negro en cresta, hombrera y hacha
+			_r(hp_.x + hs.x * 0.5 - 3, hp_.y - 4, 6, 5, Color("181410"))
+			_r(0, 13, 8, 4, Color("6a6058"))
+			_r(30, 6, 2, 22, wood); _poly([Vector2(31, 6), Vector2(38, 4), Vector2(38, 14), Vector2(31, 12)], steel)
+		"bandit":  # capucha oscura, máscara y cuchillo
+			_r(hp_.x - 1, hp_.y - 3, hs.x + 2, 4, Color("201a16"))
+			_r(hp_.x - 1, hp_.y, 2, hs.y, Color("201a16")); _r(hp_.x + hs.x - 1, hp_.y, 2, hs.y, Color("201a16"))
+			_r(2, 22, 28, 2, Color("6b4a32"))
+			_r(30, 15, 2, 8, steel); _r(29, 23, 4, 2, wood)
+		"troll", "cave_troll", "mountain_troll":  # garrote, taparrabos; el de montaña con pieles
+			_r(6, 22, 20, 8, tunic)
+			if lk == "cave_troll":
+				_r(hp_.x + 2, hp_.y, 6, 2, Color("4a7a3a")); _r(4, 14, 5, 3, Color("4a7a3a"))
+			if lk == "mountain_troll":
+				_r(0, 12, 32, 5, Color("e8eef2"))
+			_r(28, 4, 4, 24, Color("5a3a1a")); draw_circle(Vector2(30, 6), 5, Color("5a3a1a"))
+		"mountain_giant":  # barba gris, túnica de pieles y roca
+			_r(hp_.x + 2, hp_.y + hs.y - 4, hs.x - 4, 9, Color("b0b0b0"))
+			_r(2, 22, 28, 3, Color("3a2a18"))
+			draw_circle(Vector2(31, 18), 6, Color("7a7a7a")); draw_circle(Vector2(29, 16), 2, Color("9a9a9a"))
+		"demon":  # cuernos negros y cola con punta
+			_poly([hp_ + Vector2(2, 0), hp_ + Vector2(-2, -9), hp_ + Vector2(7, 0)], Color("181010"))
+			_poly([hp_ + Vector2(hs.x - 2, 0), hp_ + Vector2(hs.x + 2, -9), hp_ + Vector2(hs.x - 7, 0)], Color("181010"))
+			_r(29, 24, 6, 2, skin); _poly([Vector2(34, 21), Vector2(38, 25), Vector2(34, 29)], skin)
+		"ancient_guardian":  # yelmo cerrado con visera brillante, runas y espadón
+			_r(hp_.x - 1, hp_.y - 3, hs.x + 2, 4, Color("e6c050"))
+			_r(hp_.x + hs.x * 0.5 - 1, hp_.y - 8, 2, 5, Color("e6c050"))
+			_r(hp_.x + 2, hp_.y + 5, hs.x - 4, 3, Color("101820"))
+			_r(12, 18, 8, 8, Color("8a7020")); _r(15, 19, 2, 6, Color("60d0ff"))
+			_r(31, -2, 3, 26, Color("c8d0d8")); _r(28, 22, 9, 3, Color("8a7020"))
+		"":  # aldeano: pelo
+			_r(hp_.x, hp_.y, hs.x, 2, Color("6b4a2a"))
+
+## Detalles de la cara que van por encima de los ojos (máscaras, colmillos, narices)
+func _draw_face_extra(lk: String, hp_: Vector2, hs: Vector2) -> void:
+	if heading == 1:
+		return  # de espaldas no se ve la cara
+	match lk:
+		"bandit":
+			_r(hp_.x, hp_.y + hs.y - 5, hs.x, 5, Color("181818"))
+		"orc":
+			_r(hp_.x + 5, hp_.y + hs.y - 4, 2, 4, Color.WHITE); _r(hp_.x + hs.x - 7, hp_.y + hs.y - 4, 2, 4, Color.WHITE)
+		"troll", "cave_troll", "mountain_troll":
+			_r(hp_.x + hs.x * 0.5 - 2, hp_.y + 6, 4, 5, Color(0, 0, 0, 0.25))
+		"blacksmith", "mountain_giant":
+			pass
+
+## Criaturas no humanoides, de perfil (miran al este; al oeste se reflejan)
+func _draw_creature(lk: String) -> void:
+	var ts := float(GameConfig.TILE_SIZE)
+	if heading == 3:
+		draw_set_transform(Vector2(ts, 0), 0.0, Vector2(-1, 1))
+	var c := body_color
+	var red := Color("ff3030")
+	match lk:
+		"wolf":
+			c = Color("7a7a80")
+			_poly([Vector2(4, 14), Vector2(-2, 8), Vector2(0, 16)], c.darkened(0.2))  # cola
+			_r(4, 12, 18, 10, c); _r(4, 18, 18, 4, c.darkened(0.25))
+			for lx in [5, 9, 16, 20]:
+				_r(lx, 22, 3, 7, c.darkened(0.3))
+			_r(19, 6, 10, 9, c); _r(27, 10, 5, 4, c.lightened(0.15))  # cabeza y hocico
+			_poly([Vector2(20, 6), Vector2(21, 1), Vector2(24, 6)], c.darkened(0.3))
+			_poly([Vector2(24, 6), Vector2(26, 1), Vector2(28, 6)], c.darkened(0.3))
+			_r(31, 10, 2, 2, Color.BLACK); _r(25, 8, 2, 2, Color("ffd030"))
+		"bear":
+			c = Color("6a4326")
+			_r(2, 9, 22, 15, c); _r(2, 20, 22, 4, c.darkened(0.25))
+			for lx in [3, 9, 15, 19]:
+				_r(lx, 24, 5, 5, c.darkened(0.3))
+			_r(18, 5, 12, 11, c); _r(27, 10, 5, 5, Color("b08a60"))
+			draw_circle(Vector2(20, 5), 3, c); draw_circle(Vector2(27, 5), 3, c)
+			_r(31, 11, 2, 2, Color.BLACK); _r(24, 8, 2, 2, Color.BLACK)
+		"mountain_goat":
+			c = Color("d9d0b8")
+			_r(4, 12, 18, 9, c); _r(4, 18, 18, 3, c.darkened(0.2))
+			for lx in [5, 9, 16, 20]:
+				_r(lx, 21, 2, 8, Color("4a3a2a"))
+			_r(20, 6, 8, 8, c); _r(26, 9, 4, 4, c.darkened(0.1))
+			_r(24, 14, 3, 4, Color("b0a890"))  # barba
+			_poly([Vector2(20, 7), Vector2(16, -1), Vector2(12, 4), Vector2(15, 3), Vector2(18, 8)], Color("6a5a40"))  # cuerno
+			_r(24, 8, 2, 2, Color.BLACK)
+		"spider":
+			c = Color("2b2233")
+			for i in 4:
+				var y := 14.0 + i * 3
+				draw_line(Vector2(14, y), Vector2(2 - i, y - 6 + i * 4), c.lightened(0.15), 2)
+				draw_line(Vector2(2 - i, y - 6 + i * 4), Vector2(0 - i, y + 4 + i * 2), c.lightened(0.15), 2)
+				draw_line(Vector2(18, y), Vector2(30 + i, y - 6 + i * 4), c.lightened(0.15), 2)
+				draw_line(Vector2(30 + i, y - 6 + i * 4), Vector2(32 + i, y + 4 + i * 2), c.lightened(0.15), 2)
+			draw_circle(Vector2(12, 18), 8, c)
+			_r(9, 15, 6, 2, Color("c02020")); _r(11, 13, 2, 6, Color("c02020"))  # marca roja
+			draw_circle(Vector2(22, 19), 5, c.lightened(0.1))
+			for e in [Vector2(23, 17), Vector2(25, 18), Vector2(23, 20), Vector2(25, 21)]:
+				_r(e.x, e.y, 1.5, 1.5, red)
+		"bat":
+			c = Color("3a2f3f")
+			_poly([Vector2(14, 14), Vector2(0, 6), Vector2(3, 12), Vector2(0, 18), Vector2(6, 16), Vector2(10, 20)], c.lightened(0.1))
+			_poly([Vector2(18, 14), Vector2(32, 6), Vector2(29, 12), Vector2(32, 18), Vector2(26, 16), Vector2(22, 20)], c.lightened(0.1))
+			draw_circle(Vector2(16, 15), 5, c)
+			_poly([Vector2(12, 11), Vector2(13, 6), Vector2(15, 11)], c); _poly([Vector2(17, 11), Vector2(19, 6), Vector2(20, 11)], c)
+			_r(13, 13, 2, 2, red); _r(17, 13, 2, 2, red)
+			_r(14, 17, 1, 2, Color.WHITE); _r(17, 17, 1, 2, Color.WHITE)
+		"slime":
+			c = Color(0.44, 0.82, 0.42, 0.85)
+			_poly([Vector2(3, 28), Vector2(4, 18), Vector2(9, 11), Vector2(16, 9), Vector2(23, 11), Vector2(28, 18), Vector2(29, 28)], c)
+			_r(3, 26, 26, 2, c.darkened(0.3))
+			var shine := Color(1, 1, 1, 0.55)
+			_r(9, 14, 4, 3, shine); _r(8, 17, 2, 3, shine)
+			_r(18, 17, 3, 4, Color.BLACK); _r(23, 17, 3, 4, Color.BLACK)
+			_r(18, 17, 1, 1, Color.WHITE); _r(23, 17, 1, 1, Color.WHITE)
+		"dragon":
+			c = Color("b0302a")
+			_poly([Vector2(8, 14), Vector2(-6, 18), Vector2(-8, 12), Vector2(-4, 16)], c.darkened(0.2))  # cola
+			_poly([Vector2(10, 12), Vector2(4, -8), Vector2(14, -2), Vector2(22, -10), Vector2(20, 12)], Color("7a1a18"))  # ala
+			_r(4, 12, 22, 12, c); _r(6, 20, 18, 4, Color("e0a040"))  # vientre
+			for lx in [6, 11, 18, 22]:
+				_r(lx, 24, 4, 6, c.darkened(0.3))
+			_r(22, 4, 8, 10, c); _r(28, 8, 8, 6, c)  # cuello/cabeza
+			_poly([Vector2(23, 4), Vector2(20, -3), Vector2(26, 4)], Color("e8e0c8"))  # cuerno
+			_r(27, 6, 2, 2, Color("ffd030")); _r(35, 10, 1, 1, Color.BLACK)
+			_poly([Vector2(36, 11), Vector2(42, 9), Vector2(41, 13)], Color("ff9020"))  # fuego
+		"elemental":
+			var core := Color("3fa7d6")
+			var glow := Color(0.5, 0.85, 1.0, 0.35)
+			draw_circle(Vector2(16, 16), 14, glow)
+			_poly([Vector2(6, 28), Vector2(4, 16), Vector2(9, 18), Vector2(10, 4), Vector2(15, 12), Vector2(18, 0), Vector2(22, 12), Vector2(26, 6), Vector2(28, 28)], core)
+			_poly([Vector2(10, 28), Vector2(11, 20), Vector2(16, 14), Vector2(21, 20), Vector2(22, 28)], Color("bfe8ff"))
+			_r(12, 18, 3, 3, Color.WHITE); _r(18, 18, 3, 3, Color.WHITE)
+		"cave_golem":
+			c = Color("75716a")
+			_r(4, 10, 24, 14, c); _r(4, 22, 24, 2, c.darkened(0.3))
+			_r(0, 12, 6, 12, c.darkened(0.15)); _r(26, 12, 6, 12, c.darkened(0.15))  # brazos de roca
+			_r(7, 24, 7, 6, c.darkened(0.25)); _r(18, 24, 7, 6, c.darkened(0.25))
+			_r(9, 1, 14, 10, c.lightened(0.1))
+			draw_line(Vector2(10, 14), Vector2(16, 19), c.darkened(0.45), 1); draw_line(Vector2(16, 19), Vector2(14, 23), c.darkened(0.45), 1)
+			_r(19, 14, 4, 3, Color("6fb04a"))  # musgo
+			_r(11, 5, 3, 2, Color("ff9020")); _r(18, 5, 3, 2, Color("ff9020"))
+		"skeleton":
+			var bone := Color("e8e4d4")
+			_r(13, 4, 8, 4, bone)  # cráneo
+			_r(11, 2, 10, 9, bone); _r(13, 9, 6, 3, bone)
+			_r(13, 5, 2, 3, Color.BLACK); _r(17, 5, 2, 3, Color.BLACK)
+			_r(15, 12, 2, 10, bone)  # columna
+			for i in 3:
+				_r(11, 13 + i * 3, 10, 1.5, bone)
+			_r(8, 13, 2, 9, bone); _r(22, 13, 2, 9, bone)  # brazos
+			_r(12, 21, 8, 2, bone)  # pelvis
+			_r(12, 23, 2, 7, bone); _r(18, 23, 2, 7, bone)
+			_r(24, 8, 2, 14, Color("8a8070")); _r(22, 20, 6, 2, Color("5a4a3a"))  # espada oxidada
+		_:  # criatura genérica (tipo desconocido del servidor)
+			_r(4, 8, 24, 20, c); _r(4, 24, 24, 4, c.darkened(0.4))
+			_r(4, 5, 4, 3, c.darkened(0.3)); _r(24, 5, 4, 3, c.darkened(0.3))
+			_r(10, 13, 3, 3, red); _r(19, 13, 3, 3, red)
+
 ## Posición de los ojos dentro de la cabeza (mismos valores que Player._update_eyes_direction)
 static func eye_offsets(h: int) -> Array:
 	match h:
@@ -185,34 +500,6 @@ func _type_key() -> String:
 		if npc_type.begins_with(key):
 			return key
 	return ""
-
-## Detalle en la cabeza para distinguir oficios (pelo, casco, capucha...)
-func _draw_headgear(hp_: Vector2, hs: Vector2) -> void:
-	if kind != "town":
-		if hostile:  # orejas/cuernos simples para criaturas
-			draw_rect(Rect2(hp_ + Vector2(0, -3), Vector2(4, 3)), body_color.darkened(0.3))
-			draw_rect(Rect2(hp_ + Vector2(hs.x - 4, -3), Vector2(4, 3)), body_color.darkened(0.3))
-		return
-	match _type_key():
-		"guard":  # casco metálico con cresta
-			draw_rect(Rect2(hp_ + Vector2(-1, -2), Vector2(hs.x + 2, 4)), Color("9aa3ad"))
-			draw_rect(Rect2(hp_ + Vector2(hs.x * 0.5 - 1, -5), Vector2(2, 3)), Color("c03030"))
-		"priest":  # capucha
-			draw_rect(Rect2(hp_ + Vector2(-1, -2), Vector2(hs.x + 2, 3)), Color("e6e0c8"))
-			draw_rect(Rect2(hp_ + Vector2(-1, 0), Vector2(2, hs.y)), Color("e6e0c8"))
-			draw_rect(Rect2(hp_ + Vector2(hs.x - 1, 0), Vector2(2, hs.y)), Color("e6e0c8"))
-		"alchemist", "guide":  # sombrero puntiagudo
-			var c := body_color.darkened(0.2)
-			draw_rect(Rect2(hp_ + Vector2(-2, -1), Vector2(hs.x + 4, 2)), c)
-			draw_colored_polygon(PackedVector2Array([hp_ + Vector2(3, -1), hp_ + Vector2(hs.x - 3, -1), hp_ + Vector2(hs.x * 0.5, -9)]), c)
-		"banker", "merchant":  # gorro
-			draw_rect(Rect2(hp_ + Vector2(1, -3), Vector2(hs.x - 2, 4)), body_color.darkened(0.35))
-		"blacksmith":  # pelo oscuro y delantal
-			draw_rect(Rect2(hp_, Vector2(hs.x, 2)), Color("2a1a10"))
-			var ts := float(GameConfig.TILE_SIZE)
-			draw_rect(Rect2(Vector2(ts * 0.3, ts * 0.55), Vector2(ts * 0.4, ts * 0.35)), Color("5a4a3a"))
-		_:  # pelo
-			draw_rect(Rect2(hp_, Vector2(hs.x, 2)), Color("6b4a2a"))
 
 ## Gira al NPC para mirar a una casilla (p. ej. al jugador al hablar)
 func face_towards(x: int, y: int) -> void:
