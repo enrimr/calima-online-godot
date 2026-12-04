@@ -57,6 +57,9 @@ func _initialize() -> void:
 	_check(Input.is_action_pressed("move_down"), "tocar joystick abajo pulsa move_down")
 	touch.pressed = false
 	mc._input(touch)
+	_check(Input.is_action_pressed("move_down"), "toque corto: la dirección dura un instante para dar el paso")
+	await create_timer(MobileControls.MIN_DIR_HOLD + 0.05).timeout
+	await process_frame
 	_check(not Input.is_action_pressed("move_down"), "soltar libera move_down")
 	touch.index = 1
 	touch.pressed = true
@@ -77,6 +80,8 @@ func _initialize() -> void:
 	_check(Input.is_action_pressed("move_left"), "sin táctil, el ratón también mueve (izquierda)")
 	click.pressed = false
 	mc2._input(click)
+	await create_timer(MobileControls.MIN_DIR_HOLD + 0.05).timeout
+	await process_frame
 	_check(not Input.is_action_pressed("move_left"), "soltar ratón libera move_left")
 	# Móvil real: Godot entrega primero el clic emulado y después el toque (mismo dedo)
 	var mc3 := MobileControls.new()
@@ -99,6 +104,8 @@ func _initialize() -> void:
 	mc3._input(mclick)
 	t3.pressed = false
 	mc3._input(t3)
+	await create_timer(MobileControls.MIN_DIR_HOLD + 0.05).timeout
+	await process_frame
 	_check(not Input.is_action_pressed("move_right"), "al soltar el dedo no se queda bloqueado a la derecha")
 	t3.pressed = true
 	t3.position = up
@@ -111,6 +118,15 @@ func _initialize() -> void:
 	_check(Input.is_action_pressed("move_right") and not Input.is_action_pressed("move_up"), "toque nuevo retoma la cruceta")
 	mc3.release_all()
 	_check(not Input.is_action_pressed("move_right"), "release_all suelta la dirección")
+	# Pulsación larga: al soltar se libera al momento (no se da un paso de más)
+	t3.index = 3
+	t3.pressed = true
+	t3.position = up
+	mc3._input(t3)
+	await create_timer(MobileControls.MIN_DIR_HOLD + 0.05).timeout
+	t3.pressed = false
+	mc3._input(t3)
+	_check(not Input.is_action_pressed("move_up"), "pulsación larga: soltar libera al instante")
 	mc.queue_free()
 	mc2.queue_free()
 	mc3.queue_free()
