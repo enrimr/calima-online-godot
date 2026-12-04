@@ -39,6 +39,9 @@ func _ready() -> void:
 	
 	# Crear UI
 	_create_ui()
+	# Agrandar textos y botones en el móvil (el diseño es de 1280x832)
+	_apply_ui_scale()
+	get_viewport().size_changed.connect(_apply_ui_scale)
 	
 	# Verificar si hay sesión activa (volviendo del juego)
 	await _check_returning_from_game()
@@ -80,6 +83,74 @@ func _check_returning_from_game() -> void:
 		
 		# Mostrar selección de personajes directamente
 		show_screen(Screen.CHARACTERS)
+
+## Tamaño de referencia del contenido (panel + título) en píxeles de diseño
+const CONTENT_BASE := Vector2(700, 700)
+const UIScale = preload("res://scripts/ui/UIScale.gd")
+var _base_theme: Theme
+var login_scale := 1.0
+
+## Escala de la pantalla de login: la de UIScale, limitada para que el contenido quepa
+static func compute_login_scale(vp: Vector2, ui_factor: float) -> float:
+	var fit := minf(vp.x / CONTENT_BASE.x, vp.y / CONTENT_BASE.y)
+	return clampf(minf(ui_factor, fit), 1.0, UIScale.MAX_SCALE)
+
+## Escala fuentes, tamaños mínimos y márgenes de toda la UI (texto nítido, sin transformar)
+func _apply_ui_scale() -> void:
+	var vp := get_viewport_rect().size
+	var f := compute_login_scale(vp, UIScale.factor(vp))
+	if is_equal_approx(f, login_scale) and _base_theme:
+		return
+	login_scale = f
+	if not _base_theme:
+		_base_theme = theme
+	theme = _scaled_theme(_base_theme, f)
+	_scale_node(self, f)
+
+static func _scaled_theme(base: Theme, f: float) -> Theme:
+	var t: Theme = base.duplicate(true)
+	if t.default_font_size > 0:
+		t.default_font_size = int(round(t.default_font_size * f))
+	for type in t.get_font_size_type_list():
+		for n in t.get_font_size_list(type):
+			t.set_font_size(n, type, int(round(t.get_font_size(n, type) * f)))
+	for type in t.get_stylebox_type_list():
+		for n in t.get_stylebox_list(type):
+			var sb := t.get_stylebox(n, type)
+			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				if sb.get_content_margin(side) > 0:
+					sb.set_content_margin(side, sb.get_content_margin(side) * f)
+			if sb is StyleBoxFlat:
+				for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+					sb.set_border_width(side, int(round(sb.get_border_width(side) * f)))
+				for c in [CORNER_TOP_LEFT, CORNER_TOP_RIGHT, CORNER_BOTTOM_RIGHT, CORNER_BOTTOM_LEFT]:
+					sb.set_corner_radius(c, int(round(sb.get_corner_radius(c) * f)))
+	return t
+
+## Guarda los valores base en metadatos para poder reescalar al rotar la pantalla
+static func _scale_node(node: Node, f: float) -> void:
+	if node is Control:
+		var c := node as Control
+		if not c.has_meta("base_min_size"):
+			c.set_meta("base_min_size", c.custom_minimum_size)
+		c.custom_minimum_size = c.get_meta("base_min_size") * f
+		for item in ["font_size", "outline_size", "shadow_offset_x", "shadow_offset_y",
+				"margin_left", "margin_top", "margin_right", "margin_bottom", "separation",
+				"h_separation", "v_separation"]:
+			var is_font: bool = item == "font_size"
+			var has: bool = c.has_theme_font_size_override(item) if is_font else c.has_theme_constant_override(item)
+			if not has:
+				continue
+			var key: String = "base_" + item
+			if not c.has_meta(key):
+				c.set_meta(key, c.get_theme_font_size(item) if is_font else c.get_theme_constant(item))
+			var v: int = int(round(float(c.get_meta(key)) * f))
+			if is_font:
+				c.add_theme_font_size_override(item, v)
+			else:
+				c.add_theme_constant_override(item, v)
+	for child in node.get_children():
+		_scale_node(child, f)
 
 func _create_ui() -> void:
 	# Crear fondo con gradiente
@@ -568,6 +639,7 @@ func show_screen(screen: Screen) -> void:
 		Screen.CREATE_CHARACTER:
 			panels_vbox.get_node("CreateCharacterPanel").visible = true
 			_reset_creation_data()
+	_scale_node(self, login_scale)
 
 func _on_play_local_pressed() -> void:
 	print("🎮 Starting local game")
@@ -707,6 +779,7 @@ func _refresh_characters_list() -> void:
 	# Añadir slots vacíos
 	for i in range(characters.size() + 1, max_characters):
 		_add_empty_slot(grid)
+	_scale_node(grid, login_scale)
 
 func _add_character_slot(parent: GridContainer, char: Dictionary, index: int) -> void:
 	var slot = PanelContainer.new()
