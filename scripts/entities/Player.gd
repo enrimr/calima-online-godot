@@ -21,6 +21,7 @@ var grid_y: int = GameConfig.PlayerConfig.STARTING_Y
 var is_alive: bool = true
 var is_ghost: bool = false
 var is_moving: bool = false
+var _move_tween: Tween = null  # tween del paso en curso (se cancela al teletransportar)
 var can_move: bool = true
 var last_move_time: float = 0.0
 
@@ -387,7 +388,10 @@ func try_move(dx: int, dy: int) -> bool:
 	
 	# Animar movimiento con pequeño rebote
 	var target_pos = Vector2(grid_x * GameConfig.TILE_SIZE, grid_y * GameConfig.TILE_SIZE)
+	if _move_tween and _move_tween.is_valid():
+		_move_tween.kill()
 	var tween = create_tween()
+	_move_tween = tween
 	tween.tween_property(self, "position", target_pos, GameConfig.PlayerConfig.MOVE_DELAY)
 	
 	# Añadir ligero rebote al sprite durante el movimiento
@@ -401,6 +405,11 @@ func try_move(dx: int, dy: int) -> bool:
 
 ## Coloca al jugador en una casilla sin animación (posición autoritativa del servidor)
 func set_grid_position(x: int, y: int) -> void:
+	# Cancelar el paso animado en curso: si no, el tween seguiría moviendo al
+	# jugador hacia la casilla anterior y aparecería deslizándose en diagonal
+	if _move_tween and _move_tween.is_valid():
+		_move_tween.kill()
+	_move_tween = null
 	grid_x = x
 	grid_y = y
 	position = Vector2(x * GameConfig.TILE_SIZE, y * GameConfig.TILE_SIZE)

@@ -155,13 +155,18 @@ static func get_edge_transition(layers: Dictionary, x: int, y: int, dx: int, dy:
 static func find_walkable_near(layers: Dictionary, x: int, y: int, max_radius: int = 8) -> Vector2i:
 	if is_walkable(layers, x, y):
 		return Vector2i(x, y)
+	# Por anillos, priorizando las casillas ortogonales (arriba/abajo/izq/der)
+	# antes que las diagonales, para no aparecer desplazado en diagonal
 	for r in range(1, max_radius + 1):
+		var ring: Array = []
 		for oy in range(-r, r + 1):
 			for ox in range(-r, r + 1):
-				if abs(ox) != r and abs(oy) != r:
-					continue
-				if is_walkable(layers, x + ox, y + oy):
-					return Vector2i(x + ox, y + oy)
+				if abs(ox) == r or abs(oy) == r:
+					ring.append(Vector2i(ox, oy))
+		ring.sort_custom(func(a, b): return a.length_squared() < b.length_squared())
+		for o in ring:
+			if is_walkable(layers, x + o.x, y + o.y):
+				return Vector2i(x + o.x, y + o.y)
 	return Vector2i(x, y)
 
 ## Paleta de colores por tipo de tile (TileTypes.js del front web)

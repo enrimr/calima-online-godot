@@ -35,6 +35,10 @@ func _initialize() -> void:
 	for id in ["bandit_cave", "forest_crypt", "mountain_dungeon_deep"]:
 		_check(WorldMaps.has_map(id), "mapa nuevo %s empaquetado" % id)
 	_check(WorldMaps.is_walkable(tf, WorldMaps.find_walkable_near(tf, 0, 0).x, WorldMaps.find_walkable_near(tf, 0, 0).y), "find_walkable_near devuelve casilla caminable")
+	# Casilla bloqueada con vecinos libres: debe elegir uno ortogonal, no diagonal
+	var fake := {"map": [[0, 0, 0], [0, 4, 0], [0, 0, 0]]}
+	var near := WorldMaps.find_walkable_near(fake, 1, 1)
+	_check(abs(near.x - 1) + abs(near.y - 1) == 1, "find_walkable_near prioriza casillas ortogonales (%s)" % near)
 
 	print("MobileControls")
 	_check(MobileControls.direction_from_vector(Vector2(0.1, 0.1)) == "", "zona muerta")

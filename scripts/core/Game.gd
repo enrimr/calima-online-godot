@@ -20,6 +20,8 @@ var _last_spell := ""
 var _save_pending := false
 var _next_save_ms := 0
 var _transitioning := false
+var _map_banner: Label = null
+var _map_banner_tween: Tween = null
 @onready var camera: Camera2D
 @onready var ui_layer: CanvasLayer
 @onready var game_menu: CanvasLayer
@@ -166,6 +168,7 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 	_transitioning = true
 	if load_map(target_map, tx, ty):
 		_system_message("Has llegado a %s" % game_state.map_layers.name, "info")
+		show_map_banner(str(game_state.map_layers.name))
 		var socket_client = get_node_or_null("/root/SocketClient")
 		if game_state.is_online and socket_client and socket_client.is_connected_to_server():
 			socket_client.sync_player_position(game_state.player.grid_x, game_state.player.grid_y, target_map)
@@ -252,6 +255,36 @@ func _setup_ui() -> void:
 	minimap.name = "Minimap"
 	ui_layer.add_child(minimap)
 	get_viewport().size_changed.connect(_layout_ui)
+
+## Cartel temporal con el nombre del mapa al llegar (aparece, se mantiene y se desvanece)
+func show_map_banner(map_name: String) -> void:
+	if not ui_layer or map_name == "":
+		return
+	if not _map_banner:
+		_map_banner = Label.new()
+		_map_banner.name = "MapBanner"
+		_map_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_map_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_map_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_map_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.7))
+		_map_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		ui_layer.add_child(_map_banner)
+	var vp := get_viewport().get_visible_rect().size
+	var f := UIScale.factor(vp)
+	_map_banner.text = map_name
+	_map_banner.add_theme_font_size_override("font_size", UIScale.font(30, f))
+	_map_banner.add_theme_constant_override("outline_size", int(round(6 * f)))
+	_map_banner.position = Vector2(0, vp.y * 0.22)
+	_map_banner.size = Vector2(vp.x, 60 * f)
+	_map_banner.modulate.a = 0.0
+	_map_banner.visible = true
+	if _map_banner_tween and _map_banner_tween.is_valid():
+		_map_banner_tween.kill()
+	_map_banner_tween = create_tween()
+	_map_banner_tween.tween_property(_map_banner, "modulate:a", 1.0, 0.3)
+	_map_banner_tween.tween_interval(1.8)
+	_map_banner_tween.tween_property(_map_banner, "modulate:a", 0.0, 0.6)
+	_map_banner_tween.tween_callback(func(): _map_banner.visible = false)
 
 ## Zona libre entre el HUD (arriba) y los controles táctiles (abajo) para chat y diálogos
 func free_ui_area() -> Rect2:
