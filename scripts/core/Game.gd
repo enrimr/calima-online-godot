@@ -7,6 +7,7 @@ extends Node2D
 var map_renderer: MapRenderer
 var roof_renderer: RoofRenderer
 var npc_controller: NPCController
+var ground_items: GroundItems
 var mobile_controls: Control = null
 var hud: Control = null
 const UIScale = preload("res://scripts/ui/UIScale.gd")
@@ -80,6 +81,10 @@ func _setup_nodes() -> void:
 	npc_controller = NPCController.new()
 	npc_controller.name = "NPCs"
 	add_child(npc_controller)
+	ground_items = GroundItems.new()
+	ground_items.name = "GroundItems"
+	add_child(ground_items)
+	move_child(ground_items, npc_controller.get_index())
 
 	# Techos de los edificios por encima del jugador (z 10)
 	roof_renderer = RoofRenderer.new()
@@ -98,6 +103,8 @@ func _setup_nodes() -> void:
 	add_child(ui_layer)
 	npc_controller.setup(ui_layer)
 	npc_controller.message.connect(_system_message)
+	ground_items.message.connect(_system_message)
+	ground_items.changed.connect(_mark_dirty)
 
 func _generate_initial_map() -> void:
 	var map_id: String = game_state.current_map
@@ -143,6 +150,8 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 			camera.position = player.position
 			camera.reset_smoothing()
 	npc_controller.reload(map_id)
+	if ground_items:
+		ground_items.refresh()
 	print("🗺️ Mapa cargado: %s (%s) %dx%d" % [map_id, layers.name, layers.map[0].size(), layers.map.size()])
 	return true
 
@@ -164,6 +173,8 @@ func change_map(target_map: String, tx: int, ty: int) -> void:
 func _on_player_moved(x: int, y: int) -> void:
 	roof_renderer.update_player(x, y)
 	npc_controller.on_player_moved(x, y)
+	if ground_items:
+		ground_items.pick_up_at(game_state.player, x, y)
 	if panels:
 		panels.on_player_moved(x, y)
 	var portal := WorldMaps.get_portal_at(game_state.map_layers, x, y)
@@ -221,6 +232,9 @@ func _setup_ui() -> void:
 	panels.message.connect(_system_message)
 	panels.changed.connect(_mark_dirty)
 	panels.cast_requested.connect(_cast_spell)
+	panels.drop_requested.connect(func(id, qty):
+		var res: Dictionary = ground_items.drop(game_state.player, id, qty)
+		_system_message(str(res.message), "info" if res.ok else "warning"))
 	npc_controller.trade_requested.connect(func(npc): panels.open_trade(npc))
 	for b in [["InventoryButton", "INVENTARIO", "inventory"], ["SpellsButton", "HECHIZOS", "spells"]]:
 		var btn := Button.new()

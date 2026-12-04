@@ -322,6 +322,10 @@ func add_message(from: String, message: String, type: String = "global", custom_
 	"""Agregar mensaje al chat"""
 	if not messages_container:
 		return
+	# Sin emojis: muchos dispositivos no tienen fuente para dibujarlos
+	message = ItemIcon.strip_emoji(message)
+	if message == "":
+		return
 	
 	# Limitar número de mensajes
 	if messages_container.get_child_count() >= MAX_MESSAGES:

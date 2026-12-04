@@ -19,6 +19,16 @@ const DIALOG_WIDTH := 480.0
 const NPCEntityScript = preload("res://scripts/entities/NPCEntity.gd")
 const WANDER_RADIUS := 5
 const MAX_RESPAWN_MS := 60000
+## Guardias offline (js/entities/NPC.js guardBehavior + NPCTypes.js combat)
+const GUARD_RANGE := 8
+const GUARD_DAMAGE := [15, 25]
+const GUARD_MOVE_MS := 400
+const GUARD_ATTACK_MS := 1000
+## Enemigos offline que envenenan: daño por tick (como abilities.canPoison del servidor)
+const POISONOUS := {"spider": 3, "slime": 2}
+const POISON_CHANCE := 0.25
+const POISON_TICKS := 5
+const POISON_INTERVAL_MS := 2000
 
 var game_state: Node
 var socket_client: Node
@@ -49,6 +59,9 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"npc_loot_dropped": _on_npc_loot,
 			"npc_attacked_player": _on_npc_attacked_player,
 			"attack_npc_result": _on_attack_npc_result,
+			"npc_status_changed": _on_npc_status_changed,
+			"player_status_changed": _on_player_status_changed,
+			"player_poison_tick": _on_player_poison_tick,
 		}
 		for ev in handlers:
 			socket_client.on(ev, handlers[ev])
@@ -134,6 +147,75 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(e) or not e.is_alive:
 			continue
 		_think(e, player, now)
+	for n in game_state.npcs:
+		if is_instance_valid(n) and n.npc_type.begins_with("guard"):
+			_guard_think(n, player, now)
+	_tick_player_poison(player, now)
+
+## Guardia: persigue y ataca al jugador si es criminal; si no, vuelve a su puesto
+func _guard_think(g, player, now: int) -> void:
+	if now < int(g.get_meta("paralyzed_until", 0)):
+		return
+	var chase: bool = player and player.is_alive and not player.is_ghost \
+			and Criminality.is_criminal(player.criminal_points)
+	var dist := 999
+	if chase:
+		dist = abs(player.grid_x - g.grid_x) + abs(player.grid_y - g.grid_y)
+		chase = dist <= GUARD_RANGE
+	if chase and dist == 1:
+		if now >= g.next_attack_ms:
+			g.next_attack_ms = now + GUARD_ATTACK_MS
+			var dmg := rng.randi_range(GUARD_DAMAGE[0], GUARD_DAMAGE[1])
+			message.emit("%s te ataca por criminal y te causa %d de daño!" % [g.display_name, dmg], "combat")
+			player.take_damage(dmg, g.display_name)
+			if not player.is_alive:
+				var old: int = player.criminal_points
+				var reduction: int = maxi(1, old / 10)
+				player.criminal_points = maxi(0, old - reduction)
+				message.emit("⚖️ La guardia te ha impartido justicia: -%d puntos (%d → %d)" % [reduction, old, player.criminal_points], "info")
+				_on_local_player_died(g.display_name)
+		return
+	if now < g.next_move_ms:
+		return
+	g.next_move_ms = now + GUARD_MOVE_MS
+	if chase:
+		_try_step(g, step_towards(Vector2i(g.grid_x, g.grid_y), Vector2i(player.grid_x, player.grid_y)))
+	elif Vector2i(g.grid_x, g.grid_y) != g.home:
+		g.next_move_ms = now + GUARD_MOVE_MS * 2
+		_try_step(g, step_towards(Vector2i(g.grid_x, g.grid_y), g.home))
+
+# ==================== VENENO DEL JUGADOR ====================
+
+## Envenena al jugador local (offline). Online lo gestiona el servidor (player_status_changed).
+func poison_player(dmg_per_tick: int, source: String) -> void:
+	var player = game_state.player
+	if not player or not player.is_alive:
+		return
+	if not player.get_meta("poisoned", false):
+		message.emit("☠️ %s te ha envenenado." % source, "combat")
+	player.set_meta("poisoned", true)
+	player.set_meta("poison_dmg", dmg_per_tick)
+	player.set_meta("poison_ticks", POISON_TICKS)
+	player.set_meta("poison_next_ms", Time.get_ticks_msec() + POISON_INTERVAL_MS)
+
+func _tick_player_poison(player, now: int) -> void:
+	if not player or not player.get_meta("poisoned", false) or now < int(player.get_meta("poison_next_ms", 0)):
+		return
+	if not player.is_alive:
+		player.set_meta("poisoned", false)
+		return
+	var dmg := int(player.get_meta("poison_dmg", 1))
+	var left := int(player.get_meta("poison_ticks", 0)) - 1
+	player.set_meta("poison_ticks", left)
+	player.set_meta("poison_next_ms", now + POISON_INTERVAL_MS)
+	message.emit("☠️ El veneno te causa %d de daño." % dmg, "combat")
+	player.take_damage(dmg, "Veneno")
+	if not player.is_alive:
+		player.set_meta("poisoned", false)
+		_on_local_player_died("el veneno")
+	elif left <= 0:
+		player.set_meta("poisoned", false)
+		message.emit("El veneno ha dejado de hacer efecto.", "info")
 
 func _think(e, player, now: int) -> void:
 	if now < int(e.get_meta("paralyzed_until", 0)):
@@ -150,6 +232,8 @@ func _think(e, player, now: int) -> void:
 			player.take_damage(dmg, e.display_name)
 			if not player.is_alive:
 				_on_local_player_died(e.display_name)
+			elif POISONOUS.has(e.npc_type) and rng.randf() < POISON_CHANCE:
+				poison_player(int(POISONOUS[e.npc_type]), e.display_name)
 		return
 	if now < e.next_move_ms:
 		return
@@ -294,15 +378,19 @@ func cast_spell(key: String, free: bool = false) -> bool:
 				player.set_meta("strength_until", now + int(sp.get("duration", 30000)))
 				message.emit("✨ %s: +%d de daño durante %ds." % [sp.name, int(sp.effect.damageBuff), int(sp.get("duration", 0)) / 1000], "info")
 			else:
-				player.set_meta("poisoned", false)
+				ItemSystem.cure_poison(player)
 				message.emit("✨ %s: te sientes purificado." % sp.name, "info")
 		"damage":
 			_spell_hit(target, key, rng.randi_range(int(sp.damage.min), int(sp.damage.max)) + player.level)
 		"debuff":
-			if sp.has("duration"):
+			if game_state.is_online:
+				# El servidor aplica la parálisis/veneno y avisa con npc_status_changed / npc_hp_changed
+				if socket_client:
+					socket_client.emit_message("cast_status_spell", {"instanceId": str(target.id), "spellId": key})
+			elif sp.has("duration"):
 				target.set_meta("paralyzed_until", now + int(sp.duration))
 				message.emit("✨ %s: %s queda paralizado." % [sp.name, target.display_name], "combat")
-			if sp.get("damage") is Dictionary:
+			if not game_state.is_online and sp.get("damage") is Dictionary:
 				for i in int(sp.damage.get("ticks", 1)):
 					get_tree().create_timer(int(sp.damage.get("interval", 2000)) * (i + 1) / 1000.0).timeout.connect(func():
 						if is_instance_valid(target) and target.is_alive:
@@ -399,6 +487,44 @@ func _on_npc_attacked_player(data: Dictionary) -> void:
 	if player and player.is_alive:
 		player.hp = maxi(0, player.hp - dmg)
 		player.hp_changed.emit(player.hp, player.max_hp)
+
+func _on_npc_status_changed(data: Dictionary) -> void:
+	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
+	if not is_instance_valid(npc):
+		return
+	var npc_name: String = npc.display_name
+	match str(data.get("effect", "")):
+		"paralyzed":
+			if data.get("active", false):
+				npc.set_meta("paralyzed_until", Time.get_ticks_msec() + int(data.get("duration", 0)))
+				message.emit("✨ %s queda paralizado." % npc_name, "combat")
+			else:
+				npc.set_meta("paralyzed_until", 0)
+		"poisoned":
+			npc.set_meta("poisoned", data.get("active", false))
+			if data.get("active", false):
+				message.emit("✨ %s queda envenenado." % npc_name, "combat")
+
+func _on_player_status_changed(data: Dictionary) -> void:
+	var player = game_state.player
+	if not player or str(data.get("effect", "")) != "poisoned":
+		return
+	var active: bool = data.get("active", false)
+	var was: bool = player.get_meta("poisoned", false)
+	player.set_meta("poisoned", active)
+	if active and not was:
+		message.emit("☠️ %s te ha envenenado." % str(data.get("source", "Algo")), "combat")
+	elif not active and was:
+		message.emit("El veneno ha dejado de hacer efecto.", "info")
+
+func _on_player_poison_tick(data: Dictionary) -> void:
+	var player = game_state.player
+	if not player or not player.is_alive:
+		return
+	var dmg := int(data.get("damage", 0))
+	message.emit("☠️ El veneno te causa %d de daño." % dmg, "combat")
+	player.hp = clampi(int(data.get("hp", player.hp - dmg)), 0, player.max_hp)
+	player.hp_changed.emit(player.hp, player.max_hp)
 
 func _on_attack_npc_result(data: Dictionary) -> void:
 	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
