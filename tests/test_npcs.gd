@@ -85,6 +85,20 @@ func _initialize() -> void:
 	_check(not gs.synced_npcs.has("n1"), "npc_died elimina el NPC")
 	nc._on_map_changed({"newMap": gs.current_map, "npcs": [{"instanceId": "n3", "name": "Goblin", "position": {"x": 7, "y": 7, "map": gs.current_map}, "stats": {"hp": 5, "maxHp": 5}}]})
 	_check(gs.synced_npcs.size() == 1 and gs.synced_npcs.has("n3"), "map_changed reemplaza la lista de NPCs")
+
+	print("Muerte y resurrección online (la decide el servidor)")
+	var was_online: bool = gs.is_online
+	gs.is_online = true
+	gs.player.resurrect()
+	gs.player.hp = 5
+	nc._on_npc_attacked_player({"npcName": "Goblin", "damage": 10})
+	_check(not gs.player.is_alive and gs.player.is_ghost, "vida 0 por daño del servidor → fantasma")
+	_check(nc._awaiting_resurrection, "se pedirá la resurrección al servidor")
+	nc._on_hp_corrected({"hp": 100, "maxHp": 100})
+	_check(gs.player.is_ghost, "un fantasma no revive por una corrección de vida")
+	nc._on_resurrect_result({"success": true, "hp": 120, "maxHp": 120})
+	_check(gs.player.is_alive and gs.player.hp == 120 and gs.player.max_hp == 120, "revive con la vida que dice el servidor")
+	gs.is_online = was_online
 	game.queue_free()
 	await process_frame
 
