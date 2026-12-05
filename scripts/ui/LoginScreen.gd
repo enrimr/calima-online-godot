@@ -242,6 +242,68 @@ func _create_ui() -> void:
 	_create_register_panel(panels_vbox)
 	_create_characters_panel(panels_vbox)
 	_create_character_creation_panel(panels_vbox)
+	
+	# Indicador de estado del servidor (como en el web)
+	_create_server_status(vbox)
+
+# ==================== ESTADO DEL SERVIDOR ====================
+
+const SERVER_STATUS_INTERVAL := 30.0
+var server_status_dot: Label = null
+var server_status_label: Label = null
+var server_online: bool = false
+var _status_http: HTTPRequest = null
+
+func _create_server_status(parent: VBoxContainer) -> void:
+	var row = HBoxContainer.new()
+	row.name = "ServerStatus"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	server_status_dot = Label.new()
+	server_status_dot.name = "StatusDot"
+	server_status_dot.text = "●"
+	server_status_dot.add_theme_font_size_override("font_size", 18)
+	server_status_dot.modulate = Color("9ca3af")
+	row.add_child(server_status_dot)
+	server_status_label = Label.new()
+	server_status_label.name = "StatusText"
+	server_status_label.text = "Comprobando servidor..."
+	server_status_label.add_theme_font_size_override("font_size", 16)
+	row.add_child(server_status_label)
+	
+	_status_http = HTTPRequest.new()
+	_status_http.timeout = 8.0
+	add_child(_status_http)
+	_status_http.request_completed.connect(_on_server_status_response)
+	var timer = Timer.new()
+	timer.wait_time = SERVER_STATUS_INTERVAL
+	timer.autostart = true
+	timer.timeout.connect(_check_server_status)
+	add_child(timer)
+	_check_server_status.call_deferred()
+
+func _check_server_status() -> void:
+	if not _status_http or _status_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var api = get_node_or_null("/root/ApiClient")
+	var base_url: String = api.get_base_url() if api else "http://localhost:3000/api"
+	if _status_http.request(ServerStatus.health_url(base_url)) != OK:
+		_set_server_status(false, -1)
+
+func _on_server_status_response(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		_set_server_status(false, -1)
+		return
+	var status := ServerStatus.parse_health(code, body.get_string_from_utf8())
+	_set_server_status(status.online, status.players)
+
+func _set_server_status(online: bool, players: int) -> void:
+	server_online = online
+	if server_status_dot:
+		server_status_dot.modulate = Color("10b981") if online else Color("ef4444")
+	if server_status_label:
+		server_status_label.text = ServerStatus.status_text(online, players)
 
 func _create_home_panel(parent: VBoxContainer) -> void:
 	var panel = VBoxContainer.new()

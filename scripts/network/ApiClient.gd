@@ -12,6 +12,10 @@ var http_request: HTTPRequest = null
 func _ready() -> void:
 	# Load token from config file if exists
 	_load_token()
+	# En la versión web desplegada, la URL del servidor viene de /config.json (API_URL)
+	var configured := ServerStatus.read_web_api_url()
+	if not configured.is_empty():
+		base_url = configured
 	print("✅ ApiClient initialized - Server: %s" % base_url)
 
 func _load_token() -> void:
