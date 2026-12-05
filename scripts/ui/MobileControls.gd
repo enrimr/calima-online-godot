@@ -82,6 +82,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE  # No bloquear botones de la UI (menú, chat)
 	get_viewport().size_changed.connect(_layout)
+	var settings = get_node_or_null("/root/Settings")
+	if settings:
+		settings.changed.connect(_layout)
 	_layout()
 
 var pad_radius: float:
@@ -93,7 +96,9 @@ var button_radius: float:
 ## "expand" es muy alto y los controles de tamaño fijo quedarían diminutos.
 func _layout() -> void:
 	var s := get_viewport_rect().size
-	_unit = clampf(minf(minf(s.x, s.y) / BASE_SHORT_SIDE, s.x / LAYOUT_WIDTH), 1.0, 2.5)
+	var base := clampf(minf(minf(s.x, s.y) / BASE_SHORT_SIDE, s.x / LAYOUT_WIDTH), 1.0, 2.5)
+	# Tamaño elegido en Opciones; al agrandar, sin pasar del ancho que evita solapes
+	_unit = minf(base * button_scale(), maxf(base, s.x / LAYOUT_WIDTH))
 	var m := MARGIN * _unit
 	_joy_center = Vector2(m + pad_radius, s.y - m - pad_radius)
 	var r := button_radius
@@ -105,6 +110,11 @@ func _layout() -> void:
 	_buttons[2].pos = attack_pos + Vector2(-r * 2.5, -r * 2.35)
 	_buttons[3].pos = attack_pos + Vector2(0, -r * 2.55)
 	queue_redraw()
+
+## Multiplicador de tamaño de Opciones (Settings.button_scale)
+func button_scale() -> float:
+	var settings = get_node_or_null("/root/Settings") if is_inside_tree() else null
+	return settings.button_scale if settings else 1.0
 
 ## Y (en píxeles de viewport) por encima de la cual no hay controles táctiles:
 ## el chat, el HUD y los diálogos deben quedar por encima de esta línea.

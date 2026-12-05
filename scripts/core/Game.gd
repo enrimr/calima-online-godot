@@ -121,6 +121,8 @@ func _generate_initial_map() -> void:
 		game_state.player.map_edge_reached.connect(_on_map_edge_reached)
 		game_state.player.door_opened.connect(func(_x, _y): map_renderer.queue_redraw())
 		game_state.player.died.connect(_on_player_died)
+		game_state.player.hp_changed.connect(_on_player_hp_sfx)
+		game_state.player.level_up.connect(func(_l): _sfx("pickup", 1.5))
 
 ## Carga un mapa del servidor (res://data/maps) y coloca al jugador.
 ## x/y < 0 => usar playerSpawn del mapa si use_spawn, o mantener posición.
@@ -186,7 +188,10 @@ func _on_player_moved(x: int, y: int) -> void:
 	roof_renderer.update_player(x, y)
 	npc_controller.on_player_moved(x, y)
 	if ground_items and not game_state.player.is_ghost:  # los fantasmas no recogen objetos
+		var items_before: int = game_state.dropped_items.size()
 		ground_items.pick_up_at(game_state.player, x, y)
+		if game_state.dropped_items.size() < items_before:
+			_sfx("pickup")
 	if panels:
 		panels.on_player_moved(x, y)
 	var portal := WorldMaps.get_portal_at(game_state.map_layers, x, y)
@@ -258,6 +263,9 @@ func _setup_ui() -> void:
 	minimap.name = "Minimap"
 	ui_layer.add_child(minimap)
 	get_viewport().size_changed.connect(_layout_ui)
+	var settings = get_node_or_null("/root/Settings")
+	if settings:  # al cambiar el tamaño de los botones táctiles se recoloca la UI
+		settings.changed.connect(_layout_ui)
 
 ## Cartel temporal con el nombre del mapa al llegar (aparece, se mantiene y se desvanece)
 func show_map_banner(map_name: String) -> void:
@@ -640,6 +648,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_system_message("No hay nadie con quien hablar.", "info")
 
+var _last_hp_sfx := -1
+func _on_player_hp_sfx(new_hp: int, _max_hp: int) -> void:
+	if _last_hp_sfx >= 0 and new_hp < _last_hp_sfx:
+		_sfx("hurt")
+	_last_hp_sfx = new_hp
+
+## Efecto de sonido (AudioManager); `delay` en segundos para encadenar sonidos
+func _sfx(sfx_name: String, pitch: float = 1.0, delay: float = 0.0) -> void:
+	var audio = get_node_or_null("/root/AudioManager")
+	if not audio:
+		return
+	if delay > 0.0:
+		get_tree().create_timer(delay).timeout.connect(audio.play_sfx.bind(sfx_name, pitch))
+	else:
+		audio.play_sfx(sfx_name, pitch)
+
 ## Ataque cuerpo a cuerpo a la casilla de enfrente (jugadores online y NPCs del servidor)
 func _attack_in_front() -> void:
 	var player = game_state.player if game_state else null
@@ -663,6 +687,7 @@ func _attack_in_front() -> void:
 					return
 				player.last_attack_time = now
 				socket_client.attack_player(str(sid), player.grid_x, player.grid_y)
+				_sfx("attack")
 				_system_message("Atacas a %s" % op.username, "combat")
 				return
 	elif game_state.is_online:
@@ -670,6 +695,8 @@ func _attack_in_front() -> void:
 		return
 	if npc_controller.attack_at(int(target.x), int(target.y)):
 		player.last_attack_time = now
+		_sfx("attack")
+		_sfx("hit", 1.0, 0.08)
 		return
 	_system_message("No hay nadie a quien atacar.", "info")
 
@@ -703,6 +730,7 @@ func _cast_spell(key: String, free: bool) -> void:
 	if not free:
 		_last_spell = key
 	if npc_controller.cast_spell(key, free):
+		_sfx("spell")
 		_mark_dirty()
 
 ## Guardado (online) del inventario, equipo, hechizos, oro y criminalidad, agrupando cambios seguidos
