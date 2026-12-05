@@ -327,4 +327,5 @@ On touch devices (mobile export, mobile browsers, or `-- --touch` on desktop) a 
 ```
 godot --headless --path . --script res://tests/test_socket_protocol.gd
 godot --headless --path . --script res://tests/test_world_maps.gd
+godot --headless --path . --script res://tests/test_server_status.gd
 ```

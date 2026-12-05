@@ -3,6 +3,14 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # URL del servidor para el cliente (variable de entorno API_URL del servicio)
+    location = /config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        add_header Cross-Origin-Resource-Policy "same-origin";
+        return 200 '{"API_URL":"${API_URL}"}';
+    }
+
     location / {
         add_header Cross-Origin-Opener-Policy "same-origin";
         add_header Cross-Origin-Embedder-Policy "require-corp";
