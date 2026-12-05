@@ -22,6 +22,8 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Settings="*res://scripts/core/Settings.gd"
+AudioManager="*res://scripts/core/AudioManager.gd"
 GameState="*res://scripts/core/GameState.gd"
 SessionManager="*res://scripts/core/SessionManager.gd"
 ApiClient="*res://scripts/network/ApiClient.gd"

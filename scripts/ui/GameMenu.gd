@@ -8,6 +8,9 @@ signal quit_to_login_requested
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const PANEL_SIZE := Vector2(400, 500)
 var confirm_container: VBoxContainer
+var options_container: VBoxContainer
+## Controles de Opciones por clave de Settings (sliders y casillas), para los tests
+var option_controls: Dictionary = {}
 
 var is_menu_open: bool = false
 
@@ -88,13 +91,12 @@ func _create_menu_ui() -> void:
 	continue_button.pressed.connect(_on_continue_pressed)
 	menu_container.add_child(continue_button)
 	
-	# Botón: Opciones (placeholder para futuras opciones)
+	# Botón: Opciones (tamaño de botones, sonidos y música)
 	var options_button = Button.new()
 	options_button.text = "Opciones"
 	options_button.custom_minimum_size = Vector2(0, 50)
 	options_button.add_theme_font_size_override("font_size", 18)
 	options_button.pressed.connect(_on_options_pressed)
-	options_button.disabled = true  # Deshabilitado por ahora
 	menu_container.add_child(options_button)
 	
 	# Spacer
@@ -121,6 +123,80 @@ func _create_menu_ui() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	menu_container.add_child(quit_button)
 	_create_confirm_ui(margin)
+	_create_options_ui(margin)
+
+## Pantalla de Opciones dentro del mismo panel: tamaño de los botones táctiles,
+## volumen/activar de sonidos y de música. Los cambios se aplican y guardan al momento.
+func _create_options_ui(parent: Control) -> void:
+	options_container = VBoxContainer.new()
+	options_container.name = "Options"
+	options_container.add_theme_constant_override("separation", 8)
+	options_container.visible = false
+	parent.add_child(options_container)
+	var title = Label.new()
+	title.text = "OPCIONES"
+	title.add_theme_font_size_override("font_size", 28)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	options_container.add_child(title)
+	var settings = get_node_or_null("/root/Settings")
+	_add_slider("button_scale", "Tamaño de los botones", 0.6, 1.6, 0.05, settings.button_scale if settings else 1.0)
+	_add_toggle("sfx_enabled", "Sonidos", settings.sfx_enabled if settings else true)
+	_add_slider("sfx_volume", "Volumen de sonidos", 0.0, 1.0, 0.05, settings.sfx_volume if settings else 0.8)
+	_add_toggle("music_enabled", "Música", settings.music_enabled if settings else true)
+	_add_slider("music_volume", "Volumen de música", 0.0, 1.0, 0.05, settings.music_volume if settings else 0.5)
+	var spacer = Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	options_container.add_child(spacer)
+	var back = Button.new()
+	back.name = "OptionsBack"
+	back.text = "Volver"
+	back.custom_minimum_size = Vector2(0, 50)
+	back.add_theme_font_size_override("font_size", 18)
+	back.pressed.connect(_show_main_options)
+	options_container.add_child(back)
+
+func _add_slider(key: String, text: String, min_v: float, max_v: float, step: float, value: float) -> void:
+	var label = Label.new()
+	label.add_theme_font_size_override("font_size", 18)
+	options_container.add_child(label)
+	var slider = HSlider.new()
+	slider.name = key
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = step
+	slider.value = value
+	slider.custom_minimum_size = Vector2(0, 36)  # cómodo de arrastrar con el dedo
+	var update_label := func(v: float): label.text = "%s: %d%%" % [text, roundi(v * 100.0)]
+	update_label.call(value)
+	slider.value_changed.connect(func(v: float):
+		update_label.call(v)
+		_set_setting(key, v))
+	# Al soltar el volumen de sonidos, un clic de prueba
+	if key == "sfx_volume":
+		slider.drag_ended.connect(func(_changed): _preview_sfx())
+	options_container.add_child(slider)
+	option_controls[key] = slider
+
+func _add_toggle(key: String, text: String, value: bool) -> void:
+	var check = CheckButton.new()
+	check.name = key
+	check.text = text
+	check.button_pressed = value
+	check.custom_minimum_size = Vector2(0, 40)
+	check.add_theme_font_size_override("font_size", 18)
+	check.toggled.connect(func(on: bool): _set_setting(key, on))
+	options_container.add_child(check)
+	option_controls[key] = check
+
+func _set_setting(key: String, value) -> void:
+	var settings = get_node_or_null("/root/Settings")
+	if settings:
+		settings.set_value(key, value)
+
+func _preview_sfx() -> void:
+	var audio = get_node_or_null("/root/AudioManager")
+	if audio:
+		audio.play_sfx("pickup")
 
 ## Confirmación de salida dentro del propio panel (escala igual que el menú;
 ## un AcceptDialog es una ventana aparte que en el móvil se ve diminuta)
@@ -157,6 +233,8 @@ func _create_confirm_ui(parent: Control) -> void:
 func _show_main_options() -> void:
 	if confirm_container:
 		confirm_container.visible = false
+	if options_container:
+		options_container.visible = false
 	menu_container.visible = true
 
 ## Escala el panel para que sea legible en el móvil sin salirse de la pantalla
@@ -195,13 +273,8 @@ func _on_continue_pressed() -> void:
 	close_menu()
 
 func _on_options_pressed() -> void:
-	print("⚙️ Opciones (placeholder)")
-	# TODO: Implementar pantalla de opciones
-	# Podría incluir:
-	# - Volumen de música/efectos
-	# - Teclas de control
-	# - Calidad gráfica
-	# - etc.
+	menu_container.visible = false
+	options_container.visible = true
 
 func _on_quit_pressed() -> void:
 	print("🚪 Salir de la partida solicitado")
