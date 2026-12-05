@@ -28,11 +28,40 @@ var level := 1
 var gold := 0
 var map_name := ""
 var grid := Vector2i.ZERO
+## Vida "fantasma" que baja con retraso tras recibir daño (como en WoW/FFXIV): deja ver cuánto has perdido
+var hp_trail := 0.0
+## Fase del parpadeo con vida crítica
+var _pulse := 0.0
+
+const HP_WARN := 0.5
+const HP_CRITICAL := 0.25
+## Velocidad a la que la barra retrasada alcanza a la vida real (fracción de vida máxima por segundo)
+const TRAIL_SPEED := 0.6
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+
+func _process(delta: float) -> void:
+	var pct := float(hp) / max_hp
+	var redraw := false
+	if hp_trail > pct:
+		hp_trail = maxf(pct, hp_trail - TRAIL_SPEED * delta)
+		redraw = true
+	if hp > 0 and pct <= HP_CRITICAL:
+		_pulse = fmod(_pulse + delta * 2.0, TAU)
+		redraw = true
+	if redraw:
+		queue_redraw()
+
+## Color de la barra de vida según el porcentaje: verde, ámbar o rojo
+static func hp_color(pct: float) -> Color:
+	if pct <= HP_CRITICAL:
+		return Color(0.82, 0.15, 0.15)
+	if pct <= HP_WARN:
+		return Color(0.9, 0.6, 0.1)
+	return Color(0.2, 0.68, 0.28)
 
 func _layout() -> void:
 	ui_scale = UIScale.factor(get_viewport_rect().size)
@@ -51,6 +80,10 @@ func bottom_y() -> float:
 func update_stats(p_hp: int, p_max_hp: int, p_mana: int, p_max_mana: int, p_level: int, p_gold: int, p_map: String, p_grid: Vector2i, p_xp: int = 0, p_max_xp: int = 1) -> void:
 	if [p_hp, p_max_hp, p_mana, p_max_mana, p_level, p_gold, p_map, p_grid, p_xp, p_max_xp] == [hp, max_hp, mana, max_mana, level, gold, map_name, grid, xp, max_xp]:
 		return
+	var new_pct := float(p_hp) / maxi(p_max_hp, 1)
+	# Al curarse (o la primera vez) la barra retrasada salta; al recibir daño se queda y baja despacio
+	if new_pct >= hp_trail or p_max_hp != max_hp:
+		hp_trail = new_pct
 	hp = p_hp; max_hp = maxi(p_max_hp, 1); mana = p_mana; max_mana = maxi(p_max_mana, 1)
 	xp = p_xp; max_xp = maxi(p_max_xp, 1)
 	level = p_level; gold = p_gold; map_name = p_map; grid = p_grid
@@ -67,7 +100,12 @@ func _draw() -> void:
 	var x := PAD * f
 	var w := size.x - PAD * f * 2
 	var y := PAD * f
-	_bar(Rect2(x, y, w, BAR_H * f), float(hp) / max_hp, Color(0.78, 0.16, 0.16), "Vida %d/%d" % [hp, max_hp], font, f)
+	var hp_pct := float(hp) / max_hp
+	var hp_rect := Rect2(x, y, w, BAR_H * f)
+	_bar(hp_rect, hp_pct, hp_color(hp_pct), "Vida %d/%d" % [hp, max_hp], font, f, 1.0, hp_trail)
+	if hp > 0 and hp_pct <= HP_CRITICAL:
+		var a := 0.45 + 0.45 * sin(_pulse)
+		draw_rect(hp_rect.grow(2 * f), Color(1, 0.2, 0.2, a), false, maxf(2.0, 2.0 * f))
 	y += BAR_H * f + PAD * f
 	_bar(Rect2(x, y, w, BAR_H * f), float(mana) / max_mana, Color(0.2, 0.42, 0.9), "Mana %d/%d" % [mana, max_mana], font, f)
 	y += BAR_H * f + PAD * f
@@ -76,8 +114,10 @@ func _draw() -> void:
 	var fs := UIScale.font(FONT, f)
 	draw_string(font, Vector2(x, y + fs), info_text(), HORIZONTAL_ALIGNMENT_LEFT, w, fs, Color(0.95, 0.9, 0.78))
 
-func _bar(r: Rect2, pct: float, col: Color, label: String, font: Font, f: float, text_scale: float = 1.0) -> void:
+func _bar(r: Rect2, pct: float, col: Color, label: String, font: Font, f: float, text_scale: float = 1.0, trail: float = 0.0) -> void:
 	draw_rect(r, Color(0, 0, 0, 0.6))
+	if trail > pct:
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(1.0, 0.85, 0.5, 0.75))
 	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(pct, 0.0, 1.0), r.size.y)), col)
 	draw_rect(r, Color(1, 1, 1, 0.5), false, maxf(1.0, f))
 	var fs := UIScale.font(FONT * 0.8 * text_scale, f)
