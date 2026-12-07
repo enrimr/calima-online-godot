@@ -21,11 +21,22 @@ func _draw() -> void:
 		for x in range(row.size()):
 			var tile: int = row[x]
 			var rect := Rect2(x * ts, y * ts, ts, ts)
+			# Suelo con el mismo pixel-art que la web (hierba, agua, camino, arena);
+			# el resto de casillas mantienen su color plano con textura
+			var ground := CozyTiles.base_texture(tile, x, y)
+			if ground != null:
+				draw_texture_rect(ground, rect, false)
+			if tile == 1:
+				_draw_shore(base, x, y, rect)
 			if WorldMaps.is_obstacle_decoration(tile):
-				# Suelo de hierba bajo el obstáculo, y el obstáculo encima
-				draw_rect(rect, WorldMaps.tile_color(0))
-				_draw_obstacle(rect, tile)
-			else:
+				if ground == null:
+					draw_rect(rect, WorldMaps.tile_color(0))
+				var top := CozyTiles.top_texture(tile)
+				if top != null:
+					draw_texture_rect(top, rect, false)
+				else:
+					_draw_obstacle(rect, tile)
+			elif ground == null:
 				draw_rect(rect, WorldMaps.tile_color(tile))
 				# Pequeña variación determinista para dar textura
 				if ((x * 73856093) ^ (y * 19349663)) % 5 == 0:
@@ -65,3 +76,30 @@ func _draw_obstacle(rect: Rect2, tile: int) -> void:
 			draw_rect(rect.grow(-2), WorldMaps.tile_color(tile))
 			draw_rect(Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x * 0.4, 4)),
 				WorldMaps.tile_color(tile).lightened(0.2))
+
+## Orilla como en la web: franja de arena con espuma donde el agua toca tierra
+func _draw_shore(base: Array, x: int, y: int, rect: Rect2) -> void:
+	var bank := Color("d9bf86")
+	var foam := Color("d8ecf7")
+	var ts := rect.size.x
+	for d in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if ny < 0 or ny >= base.size() or nx < 0 or nx >= base[ny].size():
+			continue
+		var t: int = base[ny][nx]
+		if t == 1 or t == 35 or t == 38:  # agua, coral y puentes no hacen orilla
+			continue
+		var band: Rect2
+		var line: Rect2
+		match d:
+			Vector2i(0, -1):
+				band = Rect2(rect.position, Vector2(ts, 4)); line = Rect2(rect.position + Vector2(0, 4), Vector2(ts, 2))
+			Vector2i(0, 1):
+				band = Rect2(rect.position + Vector2(0, ts - 4), Vector2(ts, 4)); line = Rect2(rect.position + Vector2(0, ts - 6), Vector2(ts, 2))
+			Vector2i(-1, 0):
+				band = Rect2(rect.position, Vector2(4, ts)); line = Rect2(rect.position + Vector2(4, 0), Vector2(2, ts))
+			_:
+				band = Rect2(rect.position + Vector2(ts - 4, 0), Vector2(4, ts)); line = Rect2(rect.position + Vector2(ts - 6, 0), Vector2(2, ts))
+		draw_rect(band, bank)
+		draw_rect(line, foam)
