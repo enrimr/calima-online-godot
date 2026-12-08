@@ -174,7 +174,7 @@ func _create_faction_ui(parent: Control) -> void:
 func _on_faction_pressed() -> void:
 	var gs = get_node_or_null("/root/GameState")
 	var current: String = gs.player_faction if gs else "ciudadano"
-	faction_label.text = "Actual: %s" % str(GameConfig.FACTIONS.get(current, {}).get("name", current))
+	faction_label.text = "Actual: %s\nUnirse: nivel 5 y 500 de oro; antes hay que pasar a Neutral.\nCiudadano y Armada no admiten criminales." % str(GameConfig.FACTIONS.get(current, {}).get("name", current))
 	menu_container.visible = false
 	faction_container.visible = true
 
