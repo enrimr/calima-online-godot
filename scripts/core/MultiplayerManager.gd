@@ -37,6 +37,8 @@ func setup(p_world: Node, p_character_id: String) -> void:
 		"level_up": _on_level_up,
 		"force_disconnect": _on_force_disconnect,
 		"chat_message": _on_chat_message,
+		"faction_changed": _on_faction_changed,
+		"player_faction_changed": _on_player_faction_changed,
 	}
 	for event_name in handlers:
 		socket_client.on(event_name, handlers[event_name])
@@ -93,6 +95,8 @@ func _on_game_joined(data: Dictionary) -> void:
 		game_state.player.set_grid_position(int(start.x), int(start.y))
 
 	var char_data = data.get("characterData", {})
+	if char_data is Dictionary:
+		game_state.player_faction = str(char_data.get("faction", "ciudadano"))
 	if char_data is Dictionary and game_state.player:
 		_apply_stats(char_data.get("stats", {}))
 
@@ -224,3 +228,21 @@ func find_socket_id_by_name(username: String) -> String:
 		if is_instance_valid(op) and op.username.to_lower() == username.to_lower():
 			return sid
 	return ""
+
+## Pide al servidor cambiar de facción (respuesta: faction_changed)
+func request_faction(faction_id: String) -> void:
+	if socket_client and socket_client.is_connected_to_server():
+		socket_client.emit_message("set_faction", {"faction": faction_id})
+
+func _on_faction_changed(data: Dictionary) -> void:
+	game_state.player_faction = str(data.get("faction", game_state.player_faction))
+	if bool(data.get("success", false)):
+		var info: Dictionary = GameConfig.FACTIONS.get(game_state.player_faction, {})
+		system_message.emit("Ahora perteneces a: %s" % str(info.get("name", game_state.player_faction)), "info")
+	else:
+		system_message.emit(str(data.get("message", "No se pudo cambiar de facción")), "warning")
+
+func _on_player_faction_changed(data: Dictionary) -> void:
+	var op = game_state.online_players.get(str(data.get("socketId", "")))
+	if is_instance_valid(op):
+		op.update_state({"faction": str(data.get("faction", "neutral"))})

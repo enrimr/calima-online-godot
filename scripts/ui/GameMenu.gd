@@ -4,11 +4,14 @@ extends CanvasLayer
 ## Se muestra al presionar ESC o hacer clic en el botón de menú
 
 signal quit_to_login_requested
+signal faction_requested(faction_id: String)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const PANEL_SIZE := Vector2(400, 500)
 var confirm_container: VBoxContainer
 var options_container: VBoxContainer
+var faction_container: VBoxContainer
+var faction_label: Label
 ## Controles de Opciones por clave de Settings (sliders y casillas), para los tests
 var option_controls: Dictionary = {}
 
@@ -98,6 +101,16 @@ func _create_menu_ui() -> void:
 	options_button.add_theme_font_size_override("font_size", 18)
 	options_button.pressed.connect(_on_options_pressed)
 	menu_container.add_child(options_button)
+
+	# Botón: Facción (solo online; la guarda el servidor)
+	var gs = get_node_or_null("/root/GameState")
+	if gs and gs.is_online:
+		var faction_button = Button.new()
+		faction_button.text = "Facción"
+		faction_button.custom_minimum_size = Vector2(0, 50)
+		faction_button.add_theme_font_size_override("font_size", 18)
+		faction_button.pressed.connect(_on_faction_pressed)
+		menu_container.add_child(faction_button)
 	
 	# Spacer
 	var spacer2 = Control.new()
@@ -124,6 +137,50 @@ func _create_menu_ui() -> void:
 	menu_container.add_child(quit_button)
 	_create_confirm_ui(margin)
 	_create_options_ui(margin)
+	_create_faction_ui(margin)
+
+## Pantalla de Facción: mismas facciones que el servidor y la web (GameConfig.FACTIONS)
+func _create_faction_ui(parent: Control) -> void:
+	faction_container = VBoxContainer.new()
+	faction_container.name = "Factions"
+	faction_container.add_theme_constant_override("separation", 8)
+	faction_container.visible = false
+	parent.add_child(faction_container)
+	var title = Label.new()
+	title.text = "FACCIÓN"
+	title.add_theme_font_size_override("font_size", 28)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	faction_container.add_child(title)
+	faction_label = Label.new()
+	faction_label.add_theme_font_size_override("font_size", 16)
+	faction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	faction_container.add_child(faction_label)
+	for id in GameConfig.FACTIONS:
+		var info: Dictionary = GameConfig.FACTIONS[id]
+		var b = Button.new()
+		b.text = str(info.name)
+		b.custom_minimum_size = Vector2(0, 44)
+		b.add_theme_font_size_override("font_size", 18)
+		b.add_theme_color_override("font_color", info.color)
+		b.pressed.connect(_on_faction_chosen.bind(id))
+		faction_container.add_child(b)
+	var back = Button.new()
+	back.text = "Volver"
+	back.custom_minimum_size = Vector2(0, 50)
+	back.add_theme_font_size_override("font_size", 18)
+	back.pressed.connect(_show_main_options)
+	faction_container.add_child(back)
+
+func _on_faction_pressed() -> void:
+	var gs = get_node_or_null("/root/GameState")
+	var current: String = gs.player_faction if gs else "ciudadano"
+	faction_label.text = "Actual: %s" % str(GameConfig.FACTIONS.get(current, {}).get("name", current))
+	menu_container.visible = false
+	faction_container.visible = true
+
+func _on_faction_chosen(faction_id: String) -> void:
+	faction_requested.emit(faction_id)
+	close_menu()
 
 ## Pantalla de Opciones dentro del mismo panel: tamaño de los botones táctiles,
 ## volumen/activar de sonidos y de música. Los cambios se aplican y guardan al momento.
@@ -235,6 +292,8 @@ func _show_main_options() -> void:
 		confirm_container.visible = false
 	if options_container:
 		options_container.visible = false
+	if faction_container:
+		faction_container.visible = false
 	menu_container.visible = true
 
 ## Escala el panel para que sea legible en el móvil sin salirse de la pantalla

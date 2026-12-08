@@ -31,6 +31,7 @@ var meditation_start_time: int = 0
 
 # Modo online
 var is_online: bool = false
+var player_faction: String = "ciudadano"  # id común (ver GameConfig.FACTIONS)
 var online_user: Dictionary = {}
 var online_players: Dictionary = {}  # Dict de OnlinePlayer por socketId
 var synced_npcs: Dictionary = {}  # Dict de NPCs sincronizados por instanceId

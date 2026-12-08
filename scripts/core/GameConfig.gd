@@ -7,6 +7,15 @@ class_name GameConfig
 
 # Dimensiones del juego
 const TILE_SIZE: int = 32
+
+## Facciones comunes con el servidor y la web (id -> nombre y color)
+const FACTIONS := {
+	"ciudadano": {"name": "Ciudadano", "color": Color(0.23, 0.51, 0.96)},
+	"armada": {"name": "Armada", "color": Color(0.02, 0.71, 0.83)},
+	"neutral": {"name": "Neutral", "color": Color(0.64, 0.64, 0.64)},
+	"criminal": {"name": "Criminal", "color": Color(1.0, 0.3, 0.3)},
+	"caos": {"name": "Caos", "color": Color(0.94, 0.27, 0.27)},
+}
 const VIEWPORT_WIDTH: int = 20  # Celdas visibles horizontalmente
 const VIEWPORT_HEIGHT: int = 13  # Celdas visibles verticalmente
 const MAP_WIDTH: int = 60  # Mapa total ancho (3x más grande)

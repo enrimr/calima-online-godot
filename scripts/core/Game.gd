@@ -468,6 +468,10 @@ func _sync_server_maps(expected_version: String) -> void:
 	elif not result.downloaded.is_empty():
 		_system_message("%d mapa(s) actualizado(s) desde el servidor." % result.downloaded.size(), "info")
 
+func _on_faction_requested(faction_id: String) -> void:
+	if multiplayer_manager:
+		multiplayer_manager.request_faction(faction_id)
+
 func _setup_game_menu() -> void:
 	# Cargar script del menú
 	var menu_script = load("res://scripts/ui/GameMenu.gd")
@@ -477,6 +481,7 @@ func _setup_game_menu() -> void:
 	
 	# Conectar señal para salir de la partida
 	game_menu.quit_to_login_requested.connect(_on_quit_to_login_requested)
+	game_menu.faction_requested.connect(_on_faction_requested)
 	
 	add_child(game_menu)
 	print("📋 Game menu added")

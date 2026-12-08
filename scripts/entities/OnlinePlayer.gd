@@ -84,6 +84,7 @@ func update_state(data: Dictionary) -> void:
 		level = int(data.level)
 	if data.has("faction"):
 		faction = str(data.faction)
+		_refresh_visuals()
 	_refresh_visuals()
 
 func set_grid_position(x: int, y: int, animate: bool = true) -> void:
@@ -121,7 +122,7 @@ func show_chat_bubble(text: String, duration: float = 3.0) -> void:
 func _refresh_visuals() -> void:
 	if not is_inside_tree() or not _body:
 		return
-	var color: Color = FACTION_COLORS.get(faction, FACTION_COLORS["neutral"])
+	var color: Color = FACTION_COLORS.get(faction, GameConfig.FACTIONS.get(faction, GameConfig.FACTIONS["neutral"]).color)
 	if is_ghost or not is_alive:
 		color = Color(0.9, 0.9, 1.0, 0.4)
 	_body.color = color
