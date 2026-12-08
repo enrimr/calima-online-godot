@@ -76,8 +76,14 @@ func setup_synced(data: Dictionary) -> void:
 	var beh: Dictionary = data.get("behavior", {}) if data.get("behavior") is Dictionary else {}
 	hostile = bool(beh.get("hostile", true))
 	is_alive = bool(data.get("isAlive", true))
-	body_color = _color_for_name(display_name, hostile)
-	look = resolve_look(kind, npc_type, display_name, hostile)
+	# El servidor indica el dibujo (campo look: "orc", "wolf"...), igual que la web
+	var server_look := str(data.get("look", "")) if data.get("look") != null else ""
+	if EnemyTypes.STATS.has(server_look):
+		look = server_look
+		body_color = Color(str(EnemyTypes.STATS[server_look].color))
+	else:
+		body_color = _color_for_name(display_name, hostile)
+		look = resolve_look(kind, npc_type, display_name, hostile)
 	var pos: Dictionary = data.get("position", {}) if data.get("position") is Dictionary else {}
 	set_grid(int(pos.get("x", 0)), int(pos.get("y", 0)))
 	queue_redraw()
