@@ -31,8 +31,11 @@ func _draw() -> void:
 			if WorldMaps.is_obstacle_decoration(tile):
 				if ground == null:
 					draw_rect(rect, WorldMaps.tile_color(0))
+				# Los árboles (y su copa) los dibuja TreeRenderer, como en la web
 				var top := CozyTiles.top_texture(tile)
-				if top != null:
+				if CozyTrees.is_tree(tile):
+					pass
+				elif top != null:
 					draw_texture_rect(top, rect, false)
 				else:
 					_draw_obstacle(rect, tile)
