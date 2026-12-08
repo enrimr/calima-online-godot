@@ -6,6 +6,8 @@ extends Node2D
 @onready var game_state  # No tipar explícitamente (es autoload)
 var map_renderer: MapRenderer
 var roof_renderer: RoofRenderer
+var tree_renderer: TreeRenderer
+var canopy_renderer: TreeRenderer
 var npc_controller: NPCController
 var ground_items: GroundItems
 var mobile_controls: Control = null
@@ -83,6 +85,17 @@ func _setup_nodes() -> void:
 	map_renderer.name = "MapRenderer"
 	add_child(map_renderer)
 
+	# Árboles grandes como en la web: el árbol bajo las entidades y la copa
+	# por encima (z 12: sobre jugador y NPCs, bajo los techos), para que quien
+	# pase por detrás quede oculto
+	tree_renderer = TreeRenderer.new(false)
+	tree_renderer.name = "Trees"
+	add_child(tree_renderer)
+	canopy_renderer = TreeRenderer.new(true)
+	canopy_renderer.name = "TreeCanopies"
+	canopy_renderer.z_index = 12
+	add_child(canopy_renderer)
+
 	# NPCs de ciudad, enemigos (offline) y NPCs del servidor (online)
 	npc_controller = NPCController.new()
 	npc_controller.name = "NPCs"
@@ -141,6 +154,8 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 	game_state.window_layer = layers.window_layer
 	game_state.prop_layer = layers.prop_layer
 	map_renderer.set_layers(layers)
+	tree_renderer.set_layers(layers)
+	canopy_renderer.set_layers(layers)
 	roof_renderer.set_layers(layers)
 	_update_camera_limits()
 
