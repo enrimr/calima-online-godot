@@ -236,9 +236,12 @@ func request_faction(faction_id: String) -> void:
 
 func _on_faction_changed(data: Dictionary) -> void:
 	game_state.player_faction = str(data.get("faction", game_state.player_faction))
+	# El servidor comprueba los requisitos y cobra la cuota: su oro manda
+	if game_state.player and data.has("gold") and data.gold != null:
+		game_state.player.gold = int(data.gold)
 	if bool(data.get("success", false)):
 		var info: Dictionary = GameConfig.FACTIONS.get(game_state.player_faction, {})
-		system_message.emit("Ahora perteneces a: %s" % str(info.get("name", game_state.player_faction)), "info")
+		system_message.emit("%s Ahora perteneces a: %s" % [str(data.get("message", "")), str(info.get("name", game_state.player_faction))], "info")
 	else:
 		system_message.emit(str(data.get("message", "No se pudo cambiar de facción")), "warning")
 
