@@ -13,9 +13,11 @@ var hud: Control = null
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const GameHUDScript = preload("res://scripts/ui/GameHUD.gd")
 const GamePanelsScript = preload("res://scripts/ui/GamePanels.gd")
+const QuickBarsScript = preload("res://scripts/ui/QuickBars.gd")
 const MinimapScript = preload("res://scripts/ui/Minimap.gd")
 var panels: Control = null  # Inventario / Equipo / Hechizos / Comercio
 var minimap: Control = null
+var quick_bars: Control = null  # Barras fijas de inventario y hechizos (como el web)
 var _last_spell := ""
 var _save_pending := false
 var _next_save_ms := 0
@@ -253,6 +255,14 @@ func _setup_ui() -> void:
 		var res: Dictionary = ground_items.drop(game_state.player, id, qty)
 		_system_message(str(res.message), "info" if res.ok else "warning"))
 	npc_controller.trade_requested.connect(func(npc): panels.open_trade(npc))
+	# Barras fijas de inventario y hechizos (barra inferior del web)
+	quick_bars = QuickBarsScript.new()
+	quick_bars.name = "QuickBars"
+	quick_bars.player = game_state.player if game_state else null
+	ui_layer.add_child(quick_bars)
+	quick_bars.use_requested.connect(_use_item_from_bar)
+	quick_bars.cast_requested.connect(func(key): _cast_spell(key, false))
+	quick_bars.layout_changed.connect(_layout_ui)
 	for b in [["InventoryButton", "INVENTARIO", "inventory"], ["SpellsButton", "HECHIZOS", "spells"]]:
 		var btn := Button.new()
 		btn.name = b[0]
@@ -299,6 +309,14 @@ func show_map_banner(map_name: String) -> void:
 
 ## Zona libre entre el HUD (arriba) y los controles táctiles (abajo) para chat y diálogos
 func free_ui_area() -> Rect2:
+	var a := _base_free_area()
+	if quick_bars and quick_bars.visible:
+		var gap := 6.0 * UIScale.factor(get_viewport().get_visible_rect().size)
+		a.size.y = maxf(a.size.y - quick_bars.height() - gap, 0.0)
+	return a
+
+## Zona libre sin descontar las barras de inventario/hechizos (que van pegadas a su borde inferior)
+func _base_free_area() -> Rect2:
 	var vp := get_viewport().get_visible_rect().size
 	var m := UIScale.MARGIN * UIScale.factor(vp)
 	var top: float = maxf(_top_bar_bottom, hud.bottom_y() if hud else 0.0) + m
@@ -364,6 +382,16 @@ func _layout_ui() -> void:
 		var side: float = minimap.side()
 		minimap.size = Vector2.ONE * side
 		minimap.position = Vector2(vp.x - side - m, row_y + row_h + gap)
+	if quick_bars:
+		quick_bars.player = game_state.player if game_state else null
+		var bars_area := _base_free_area()
+		var chat_node = ui_layer.get_node_or_null("ChatBox")
+		if chat_node and not chat_node.mobile_mode and chat_node.visible:
+			# Escritorio: el chat ocupa la esquina inferior izquierda; las barras van a su derecha
+			var cut: float = chat_node.get_global_rect().end.x + m - bars_area.position.x
+			bars_area.position.x += cut
+			bars_area.size.x = maxf(bars_area.size.x - cut, 0.0)
+		quick_bars.place(bars_area, f)
 	var area := free_ui_area()
 	var chat_box = ui_layer.get_node_or_null("ChatBox")
 	if chat_box and chat_box.mobile_mode:
@@ -395,6 +423,11 @@ func _update_ui() -> void:
 		player.experience, player.calculate_exp_needed(player.level))
 	if mobile_controls and mobile_controls.set_spell_available(can_cast_spells()):
 		_layout_ui()
+	if quick_bars:
+		if quick_bars.player != player:
+			quick_bars.player = player
+			_layout_ui()
+		quick_bars.refresh()
 
 func _setup_chat() -> void:
 	# Cargar script de chat
@@ -734,9 +767,25 @@ func _on_mobile_spell_requested() -> void:
 func _cast_spell(key: String, free: bool) -> void:
 	if not free:
 		_last_spell = key
+		if quick_bars:
+			quick_bars.selected_spell = key
 	if npc_controller.cast_spell(key, free):
 		_sfx("spell")
 		_mark_dirty()
+
+## Tocar un objeto en la barra de inventario: usar/equipar (toggleEquipItem del web)
+func _use_item_from_bar(id: String) -> void:
+	var p = game_state.player if game_state else null
+	if not p:
+		return
+	var res: Dictionary = ItemSystem.use_item(p, id)
+	_system_message(str(res.message), "info" if res.ok else "warning")
+	if res.ok:
+		_mark_dirty()
+	if str(res.get("cast_spell", "")) != "":
+		_cast_spell(str(res.cast_spell), true)
+	if panels and panels.is_open():
+		panels.refresh()
 
 ## Guardado (online) del inventario, equipo, hechizos, oro y criminalidad, agrupando cambios seguidos
 func _mark_dirty() -> void:
