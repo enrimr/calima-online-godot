@@ -7,6 +7,9 @@ signal quit_to_login_requested
 signal faction_requested(faction_id: String)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
+const WebStyle = preload("res://scripts/ui/WebStyle.gd")
+## Alto máximo del menú como fracción de la pantalla (contenido en vertical)
+const MAX_HEIGHT_FRACTION := 0.6
 const PANEL_SIZE := Vector2(400, 500)
 var confirm_container: VBoxContainer
 var options_container: VBoxContainer
@@ -23,6 +26,7 @@ var is_menu_open: bool = false
 func _ready() -> void:
 	# Crear UI del menú
 	_create_menu_ui()
+	_apply_web_style()
 	
 	# Ocultar por defecto
 	visible = false
@@ -296,12 +300,33 @@ func _show_main_options() -> void:
 		faction_container.visible = false
 	menu_container.visible = true
 
+## Estilo del web: panel negro con borde dorado (.panel), títulos dorados y botones
+## dorados translúcidos (.chat-send-btn). Se respetan los colores propios (Salir en rojo, facciones).
+func _apply_web_style() -> void:
+	menu_panel.add_theme_stylebox_override("panel", WebStyle.panel(1.0))
+	for b in menu_panel.find_children("*", "Button", true, false):
+		if b is CheckBox:
+			continue
+		var own = b.get_theme_color("font_color") if b.has_theme_color_override("font_color") else null
+		WebStyle.button(b, 1.0)
+		if own != null:
+			for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+				b.add_theme_color_override(c, own)
+	for sep in menu_panel.find_children("*", "HSeparator", true, false):
+		var line := StyleBoxLine.new()
+		line.color = Color(1, 0.84, 0, 0.5)
+		line.thickness = 2
+		sep.add_theme_stylebox_override("separator", line)
+	for l in menu_panel.find_children("*", "Label", true, false):
+		if l.has_theme_font_size_override("font_size") and l.get_theme_font_size("font_size") >= 22:
+			l.add_theme_color_override("font_color", WebStyle.GOLD)
+
 ## Escala el panel para que sea legible en el móvil sin salirse de la pantalla
 func _apply_scale() -> void:
 	if not menu_panel:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var f := minf(UIScale.factor(vp), minf(vp.x * 0.94 / PANEL_SIZE.x, vp.y * 0.94 / PANEL_SIZE.y))
+	var f := minf(UIScale.factor(vp), minf(vp.x * 0.94 / PANEL_SIZE.x, vp.y * MAX_HEIGHT_FRACTION / PANEL_SIZE.y))
 	menu_panel.pivot_offset = PANEL_SIZE * 0.5
 	menu_panel.scale = Vector2(f, f)
 

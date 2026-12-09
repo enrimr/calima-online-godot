@@ -53,6 +53,24 @@ func _initialize() -> void:
 			chats += 1
 	check(chats == 1, "solo hay un chat en pantalla")
 	check(not game.ui_layer.get_node("ChatBox").visible, "chat oculto en móvil hasta pulsar CHAT")
+	# Fase 4: ventanas contenidas en vertical y minimapa apartado mientras hay una abierta
+	var pl = game.game_state.player
+	for i in 12:
+		ItemSystem.add_item(pl, ["POTION_RED", "POTION_BLUE", "SWORD"][i % 3], 1)
+	for t in ["inventory", "equipment", "spells"]:
+		game._toggle_panel(t)
+		await process_frame
+		await process_frame
+		await process_frame
+		var p: Control = game.panels._panel
+		check(p.size.y <= vp.y * game.panels.MAX_HEIGHT_FRACTION + 1.0, "ventana %s contenida en vertical (%d px)" % [t, int(p.size.y)])
+		check(p.get_global_rect().end.x <= vp.x + 0.5, "ventana %s dentro de la pantalla" % t)
+		game._update_ui()
+		check(game.minimap.covered, "minimapa apartado con la ventana %s abierta" % t)
+	game.panels.close()
+	game._update_ui()
+	check(not game.minimap.covered, "minimapa visible al cerrar la ventana")
+	check(game.minimap.side() <= 130.0 * 3.0 + 0.5, "minimapa de tamaño contenido")
 	game.queue_free()
 	await process_frame
 

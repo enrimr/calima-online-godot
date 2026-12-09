@@ -11,6 +11,11 @@ signal cast_requested(spell_key: String, free: bool)
 signal drop_requested(item_id: String, quantity: int)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
+const WebStyle = preload("res://scripts/ui/WebStyle.gd")
+## Alto máximo de la ventana como fracción de la pantalla (en vertical no tapa medio juego)
+const MAX_HEIGHT_FRACTION := 0.5
+## Casilla del inventario (cuadrada, como .item-slot del web)
+const INV_SLOT := 52.0
 const WIDTH := 520.0
 const TABS := ["inventory", "equipment", "spells"]
 const TAB_NAMES := {"inventory": "Inventario", "equipment": "Equipo", "spells": "Hechizos"}
@@ -88,13 +93,7 @@ func refresh() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
 	_panel.theme = UIScale.make_theme(_f, 15.0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.12, 0.94)
-	sb.border_color = Color(0.83, 0.69, 0.22)
-	sb.set_border_width_all(int(maxf(2.0, 2.0 * _f)))
-	sb.set_corner_radius_all(int(8 * _f))
-	sb.set_content_margin_all(10 * _f)
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel.add_theme_stylebox_override("panel", WebStyle.panel(_f, 8.0))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", int(6 * _f))
 	_panel.add_child(box)
@@ -108,17 +107,20 @@ func refresh() -> void:
 			var b := _button(TAB_NAMES[t], func(): open(t))
 			b.name = "Tab_" + t
 			b.disabled = t == tab
+			WebStyle.button(b, _f, t == tab)
 			head.add_child(b)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var close_b := _button("✕", close)
 	close_b.name = "Close"
+	close_b.custom_minimum_size.x = UIScale.touch_height(_f)
 	head.add_child(close_b)
+	box.add_child(WebStyle.rule(_f))
 	var gold := Label.new()
 	gold.name = "Gold"
 	gold.text = "Oro: %d" % player.gold
-	gold.add_theme_color_override("font_color", Color("ffd34d"))
+	gold.add_theme_color_override("font_color", WebStyle.GOLD)
 	box.add_child(gold)
 	match tab:
 		"inventory": _build_inventory(box)
@@ -127,30 +129,50 @@ func refresh() -> void:
 		"trade": _build_trade(box)
 	add_child(_panel)
 	_place()
-	get_tree().process_frame.connect(func():
-		if is_instance_valid(_panel): _panel.size = Vector2(_panel.size.x, 0), CONNECT_ONE_SHOT)
+	get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT)
+
+## Ajusta las listas con scroll a su contenido (ya medido) y encoge la ventana
+func _fit() -> void:
+	if not is_instance_valid(_panel):
+		return
+	for sc in _panel.find_children("Scroll", "ScrollContainer", true, false):
+		var c: Control = sc.get_child(0)
+		sc.custom_minimum_size.y = minf(c.get_combined_minimum_size().y, float(sc.get_meta("cap", 300.0)))
+	_panel.size = Vector2(_panel.size.x, 0)
 
 func _title(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", UIScale.font(18, _f))
-	l.add_theme_color_override("font_color", Color("ffd34d"))
+	l.add_theme_color_override("font_color", WebStyle.GOLD)
 	return l
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, UIScale.touch_height(_f))
+	WebStyle.button(b, _f)
 	b.pressed.connect(cb)
 	return b
 
-func _scroll(box: VBoxContainer, content: Control, max_h: float = 300.0) -> void:
+## Alto máximo de la ventana: la zona libre, sin pasar de MAX_HEIGHT_FRACTION de la pantalla
+func max_height() -> float:
+	var vp := get_viewport_rect().size
+	var avail := area.size.y if area.size.y > 0 else vp.y
+	return minf(avail, maxf(vp.y * MAX_HEIGHT_FRACTION, 260 * _f))
+
+## Lista con scroll que mide lo que su contenido (sin huecos vacíos) hasta `max_h` (diseño)
+## y nunca más de lo que deja libre la ventana contenida (max_height).
+func _scroll(box: VBoxContainer, content: Control, max_h: float = 300.0, reserved: float = 150.0) -> void:
 	var sc := ScrollContainer.new()
+	sc.name = "Scroll"
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(0, minf(max_h * _f, maxf(area.size.y - 140 * _f, 120 * _f)))
+	var cap := maxf(minf(max_h * _f, max_height() - reserved * _f), 80 * _f)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(content)
 	box.add_child(sc)
+	sc.custom_minimum_size = Vector2(0, minf(content.get_combined_minimum_size().y, cap))
+	sc.set_meta("cap", cap)
 
 func _row(text: String, buttons: Array) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -179,18 +201,24 @@ func _notify(res: Dictionary) -> void:
 func _build_inventory(box: VBoxContainer) -> void:
 	var grid := GridContainer.new()
 	grid.name = "Slots"
-	grid.columns = 5
+	var gap := 4.0 * _f
+	grid.add_theme_constant_override("h_separation", int(gap))
+	grid.add_theme_constant_override("v_separation", int(gap))
+	# Casillas cuadradas como el web: tantas columnas como quepan (de 5 a 10)
+	var inner := minf(WIDTH * _f, area.size.x if area.size.x > 0 else get_viewport_rect().size.x) - 20 * _f
+	grid.columns = clampi(int(floor((inner + gap) / (INV_SLOT * _f + gap))), 5, 10)
 	for s in range(1, ItemSystem.MAX_SLOTS + 1):
 		var e := ItemSystem.entry_at(player, s)
 		var b := Button.new()
 		b.name = "Slot%d" % s
-		b.custom_minimum_size = Vector2(88, 56) * _f
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.clip_text = true
+		b.custom_minimum_size = Vector2.ONE * INV_SLOT * _f
+		b.focus_mode = Control.FOCUS_NONE
+		var equipped := not e.is_empty() and ItemSystem.is_equipped(player, e.itemId)
+		WebStyle.item_slot(b, _f, equipped, s == selected_slot, e.is_empty())
 		if not e.is_empty():
 			var it := GameData.item(e.itemId)
-			b.text = ("x%d" % e.quantity) if int(e.quantity) > 1 else ""
-			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			if int(e.quantity) > 1:
+				b.add_child(WebStyle.badge(str(int(e.quantity)), _f, Color(0, 0, 0, 0.8), WebStyle.GOLD))
 			var icon := ItemIcon.for_item(e.itemId)
 			icon.name = "Icon"
 			icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -199,16 +227,15 @@ func _build_inventory(box: VBoxContainer) -> void:
 			icon.offset_right = -4 * _f
 			icon.offset_bottom = -4 * _f
 			b.add_child(icon)
+			b.move_child(icon, 0)
 			b.tooltip_text = str(it.get("name", e.itemId))
-			if ItemSystem.is_equipped(player, e.itemId):
-				b.add_theme_color_override("font_color", Color("4ade80"))
 			b.pressed.connect(func(): selected_slot = s; refresh())
 		else:
 			b.disabled = true
-		if s == selected_slot:
-			b.add_theme_color_override("font_color", Color("ffd34d"))
 		grid.add_child(b)
-	box.add_child(grid)
+	var center := CenterContainer.new()
+	center.add_child(grid)
+	_scroll(box, center, 400.0, 190.0)
 	var e := ItemSystem.entry_at(player, selected_slot)
 	if e.is_empty():
 		var hint := Label.new()
@@ -244,6 +271,8 @@ func _build_inventory(box: VBoxContainer) -> void:
 # ==================== EQUIPO ====================
 
 func _build_equipment(box: VBoxContainer) -> void:
+	var list := VBoxContainer.new()
+	list.name = "EquipList"
 	for key in SLOT_NAMES:
 		var id = player.equipment.get(key)
 		var text := "%s: %s" % [SLOT_NAMES[key], item_label(id) if id else "—"]
@@ -261,7 +290,8 @@ func _build_equipment(box: VBoxContainer) -> void:
 				refresh()))
 		var row := _row(text, buttons)
 		row.name = "Equip_" + key
-		box.add_child(row)
+		list.add_child(row)
+	_scroll(box, list, 400.0, 170.0)
 	var totals := Label.new()
 	totals.name = "Totals"
 	totals.text = "Daño extra: +%d · Defensa: %d · Estado: %s" % [ItemSystem.weapon_damage(player),
