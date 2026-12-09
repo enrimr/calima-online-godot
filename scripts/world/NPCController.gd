@@ -419,7 +419,7 @@ func nearest_target(max_range: int):
 	var best_d := max_range + 1
 	var list: Array = game_state.synced_npcs.values() if game_state.is_online else game_state.enemies
 	for n in list:
-		if is_instance_valid(n) and n.is_alive:
+		if is_instance_valid(n) and n.is_alive and n.hp > 0:
 			var d: int = abs(n.grid_x - p.grid_x) + abs(n.grid_y - p.grid_y)
 			if d < best_d:
 				best_d = d
@@ -756,7 +756,10 @@ func _on_attack_npc_result(data: Dictionary) -> void:
 		if data.get("npcDied", false):
 			message.emit("¡Has matado a %s!" % npc_name, "combat")
 	else:
-		message.emit("%s" % str(data.get("message", data.get("error", "No puedes atacar"))), "warning")
+		message.emit("%s" % str(data.get("message", data.get("reason", data.get("error", "No puedes atacar")))), "warning")
+		# El servidor dice que ese NPC ya no existe o está muerto: quitar el "cadáver" que se quedó visible
+		if data.get("npcGone", false) and game_state.synced_npcs.has(str(data.get("instanceId", ""))):
+			_on_npc_died(data)
 
 # ==================== DIÁLOGOS ====================
 
