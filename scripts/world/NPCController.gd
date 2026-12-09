@@ -468,7 +468,7 @@ func cast_spell(key: String, free: bool = false) -> bool:
 	player.show_chat_bubble(str(sp.get("words", "")), 1.5)
 	match str(sp.get("type", "")):
 		"heal":
-			var amount := rng.randi_range(int(sp.healing.min), int(sp.healing.max)) + int(sp.healing.get("perLevel", 0)) * player.level
+			var amount: int = rng.randi_range(int(sp.healing.min), int(sp.healing.max)) + int(sp.healing.get("perLevel", 0)) * player.level
 			player.heal(amount)
 			message.emit("✨ %s: recuperas %d de vida." % [sp.name, amount], "info")
 		"buff":
