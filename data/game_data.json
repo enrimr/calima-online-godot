@@ -498,7 +498,8 @@
    "minSkillRequired": 10,
    "healing": {
     "min": 15,
-    "max": 25
+    "max": 25,
+    "perLevel": 3
    },
    "cooldown": 3000,
    "words": "SANCTIS",
