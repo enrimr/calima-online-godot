@@ -602,125 +602,125 @@
    {
     "itemType": "POTION_RED",
     "quantity": 50,
-    "price": 100
+    "price": 20
    },
    {
     "itemType": "POTION_BLUE",
     "quantity": 50,
-    "price": 80
+    "price": 20
    },
    {
     "itemType": "POTION_GREEN",
     "quantity": 30,
-    "price": 50
+    "price": 15
    },
    {
     "itemType": "ARROW",
     "quantity": 500,
-    "price": 5
+    "price": 2
    }
   ],
   "blacksmith_ullathorpe": [
    {
     "itemType": "SWORD",
     "quantity": 5,
-    "price": 500
+    "price": 250
    },
    {
     "itemType": "SWORD_IRON",
     "quantity": 3,
-    "price": 1000
+    "price": 900
    },
    {
     "itemType": "SHIELD",
     "quantity": 5,
-    "price": 400
+    "price": 200
    },
    {
     "itemType": "SHIELD_IRON",
     "quantity": 3,
-    "price": 800
+    "price": 1200
    },
    {
     "itemType": "ARMOR_LEATHER",
     "quantity": 5,
-    "price": 800
+    "price": 400
    },
    {
     "itemType": "ARMOR_PLATE",
     "quantity": 3,
-    "price": 1500
+    "price": 2500
    },
    {
     "itemType": "ARMOR_PLATE_GOLD",
     "quantity": 1,
-    "price": 3000
+    "price": 8000
    },
    {
     "itemType": "HELMET_LEATHER",
     "quantity": 5,
-    "price": 400
+    "price": 150
    },
    {
     "itemType": "HELMET_FULL",
     "quantity": 3,
-    "price": 750
+    "price": 1000
    },
    {
     "itemType": "HELMET_GOLD",
     "quantity": 1,
-    "price": 1500
+    "price": 4000
    }
   ],
   "carpenter_banderbill": [
    {
     "itemType": "BOW",
     "quantity": 5,
-    "price": 600
+    "price": 250
    },
    {
     "itemType": "BOW_ELVEN",
     "quantity": 2,
-    "price": 1500
+    "price": 1100
    },
    {
     "itemType": "ARROW",
     "quantity": 1000,
-    "price": 3
+    "price": 1
    }
   ],
   "alchemist_market": [
    {
     "itemType": "POTION_RED",
     "quantity": 100,
-    "price": 120
+    "price": 25
    },
    {
     "itemType": "POTION_BLUE",
     "quantity": 100,
-    "price": 100
+    "price": 25
    },
    {
     "itemType": "POTION_GREEN",
     "quantity": 50,
-    "price": 60
+    "price": 18
    }
   ],
   "mage_city": [
    {
     "itemType": "SPELLBOOK_MAGIC_ARROW",
     "quantity": 5,
-    "price": 500
+    "price": 300
    },
    {
     "itemType": "SPELLBOOK_FIREBALL",
     "quantity": 3,
-    "price": 1000
+    "price": 900
    },
    {
     "itemType": "SPELLBOOK_HEAL_WOUNDS",
     "quantity": 5,
-    "price": 800
+    "price": 500
    },
    {
     "itemType": "SPELLBOOK_PARALYZE",
@@ -730,29 +730,29 @@
    {
     "itemType": "SPELLBOOK_STRENGTHEN",
     "quantity": 3,
-    "price": 900
+    "price": 700
    },
    {
     "itemType": "SCROLL_LIGHTNING",
     "quantity": 10,
-    "price": 300
+    "price": 150
    },
    {
     "itemType": "SCROLL_POISON",
     "quantity": 10,
-    "price": 250
+    "price": 100
    },
    {
     "itemType": "POTION_BLUE",
     "quantity": 100,
-    "price": 75
+    "price": 18
    }
   ],
   "meditation_master": [
    {
     "itemType": "POTION_BLUE",
     "quantity": 100,
-    "price": 50
+    "price": 15
    }
   ]
  }

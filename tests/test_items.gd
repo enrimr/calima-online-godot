@@ -15,16 +15,16 @@ func _check(cond: bool, label: String) -> void:
 func _initialize() -> void:
 	await process_frame
 	var p = load("res://scripts/entities/Player.gd").new()
-	p.gold = 1000
+	p.gold = 200
 	p.hp = 50
 	print("Comercio")
 	_check(ItemSystem.shop_items("merchant_general").size() == 4, "el mercader general vende 4 objetos")
 	_check(ItemSystem.buy(p, "merchant_general", "POTION_RED", 3).ok, "comprar 3 pociones rojas")
-	_check(p.gold == 700 and ItemSystem.count(p, "POTION_RED") == 3, "cobra 300 de oro y las añade")
+	_check(p.gold == 140 and ItemSystem.count(p, "POTION_RED") == 3, "cobra 60 de oro y las añade")
 	_check(not ItemSystem.buy(p, "merchant_general", "SWORD", 1).ok, "no vende lo que no tiene")
 	_check(not ItemSystem.buy(p, "blacksmith_ullathorpe", "SWORD_IRON", 1).ok, "sin oro suficiente no compra")
-	_check(ItemSystem.sell_price("merchant_general", "POTION_RED") == 50, "compra a mitad de precio")
-	_check(ItemSystem.sell(p, "merchant_general", "POTION_RED", 1).ok and p.gold == 750, "vender 1 poción")
+	_check(ItemSystem.sell_price("merchant_general", "POTION_RED") == 10, "compra a mitad de precio")
+	_check(ItemSystem.sell(p, "merchant_general", "POTION_RED", 1).ok and p.gold == 150, "vender 1 poción")
 	print("Inventario")
 	var r := ItemSystem.use_item(p, "POTION_RED")
 	_check(r.ok and p.hp == 100 and ItemSystem.count(p, "POTION_RED") == 1, "la poción roja cura y se consume")
