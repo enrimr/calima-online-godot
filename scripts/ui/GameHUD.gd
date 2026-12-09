@@ -1,19 +1,31 @@
 extends Control
 
-## HUD compacto arriba a la izquierda: barras de vida, maná y experiencia + nivel, oro, mapa y posición.
+## HUD compacto arriba a la izquierda, igual que el del web: nivel, vida, maná, oro (mapa y posición si cabe) y experiencia.
 ## Dibujado con primitivas (sin emojis ni iconos de fuente) y escalado con UIScale para
 ## que se lea en el móvil. No captura toques (mouse_filter IGNORE).
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 
-const BASE_WIDTH := 300.0
-## Ancho mínimo para que quepan nivel, oro y mapa en una línea
-const MIN_WIDTH := 240.0
-const BAR_H := 13.0
-## Barra de experiencia (más fina que vida/maná)
-const EXP_BAR_H := 9.0
-const FONT := 14.0
-const PAD := 6.0
+## Mismo diseño que el HUD del web (#minimalistHUD): una barra con
+## [★ nivel] [vida] [maná] [oro] (+ mapa y posición si cabe) y debajo una barra fina de experiencia.
+const BASE_WIDTH := 480.0
+## Ancho mínimo para que nivel, vida, maná y oro quepan en una fila
+const MIN_WIDTH := 220.0
+## A partir de este ancho se muestran también mapa y posición
+const WIDE_WIDTH := 420.0
+const ROW_H := 22.0
+const ROW_GAP := 4.0
+## Barra de experiencia (más fina, sin texto)
+const EXP_BAR_H := 4.0
+const GAP := 4.0
+const FONT := 12.0
+const ICON := 12.0
+const PAD := 5.0
+## Alto total = alto de los botones de la barra superior (40)
+const HEIGHT := PAD * 2 + ROW_H + ROW_GAP + EXP_BAR_H
+const GOLD := Color(1, 0.84, 0)
+const MANA_COLOR := Color(0.23, 0.51, 0.96)
+const EXP_COLOR := Color(0.2, 0.83, 0.6)
 
 var ui_scale := 1.0
 ## Ancho forzado por el layout del juego (0 = automático)
@@ -58,19 +70,18 @@ func _process(delta: float) -> void:
 ## Color de la barra de vida según el porcentaje: verde, ámbar o rojo
 static func hp_color(pct: float) -> Color:
 	if pct <= HP_CRITICAL:
-		return Color(0.82, 0.15, 0.15)
+		return Color(0.94, 0.27, 0.27)
 	if pct <= HP_WARN:
-		return Color(0.9, 0.6, 0.1)
-	return Color(0.2, 0.68, 0.28)
+		return Color(0.96, 0.62, 0.04)
+	return Color(0.13, 0.77, 0.37)
 
 func _layout() -> void:
 	ui_scale = UIScale.factor(get_viewport_rect().size)
 	var vp := get_viewport_rect().size
 	var f := ui_scale
 	var w := width_override if width_override > 0.0 else minf(BASE_WIDTH * f, vp.x * 0.5)
-	var h := PAD * f * 5 + BAR_H * f * 2 + EXP_BAR_H * f + FONT * f * 1.3
 	position = Vector2(UIScale.MARGIN * f, UIScale.MARGIN * f)
-	size = Vector2(w, h)
+	size = Vector2(w, HEIGHT * f)
 	queue_redraw()
 
 ## Borde inferior del HUD (en píxeles de viewport) para colocar debajo el chat/diálogos
@@ -93,42 +104,151 @@ func update_stats(p_hp: int, p_max_hp: int, p_mana: int, p_max_mana: int, p_leve
 func info_text() -> String:
 	return "Nv %d   Oro %d   %s (%d, %d)" % [level, gold, map_name, grid.x, grid.y]
 
+## ¿Hay sitio para mostrar también mapa y posición? (como el HUD web de escritorio)
+func shows_location() -> bool:
+	return size.x >= WIDE_WIDTH * ui_scale
+
 func _draw() -> void:
 	var f := ui_scale
 	var font := ThemeDB.fallback_font
 	draw_style_box(_panel_style(f), Rect2(Vector2.ZERO, size))
-	var x := PAD * f
-	var w := size.x - PAD * f * 2
-	var y := PAD * f
+	var pad := PAD * f
+	var row_h := ROW_H * f
+	var gap := GAP * f
+	var fs := UIScale.font(FONT, f)
+	var x := pad
+	var right := size.x - pad
+	# Fila 1: [★ nivel] [vida] [maná] [oro] ([mapa] [posición] si hay sitio)
+	x += _chip(Rect2(x, pad, 0, row_h), "star", str(level), font, fs, f) + gap
+	var tail: Array = [["coin", str(gold)]]
+	if shows_location():
+		tail.append(["", map_name])
+		tail.append(["pin", "%d,%d" % [grid.x, grid.y]])
+	for i in range(tail.size() - 1, -1, -1):
+		var cw := _chip_width(tail[i][0], tail[i][1], font, fs, f)
+		right -= cw
+		_chip(Rect2(right, pad, cw, row_h), tail[i][0], tail[i][1], font, fs, f)
+		right -= gap
+	var bar_w := maxf((right - x - gap) * 0.5, 0.0)
 	var hp_pct := float(hp) / max_hp
-	var hp_rect := Rect2(x, y, w, BAR_H * f)
-	_bar(hp_rect, hp_pct, hp_color(hp_pct), "Vida %d/%d" % [hp, max_hp], font, f, 1.0, hp_trail)
+	var hp_rect := Rect2(x, pad, bar_w, row_h)
+	_bar(hp_rect, hp_pct, hp_color(hp_pct), "%d/%d" % [hp, max_hp], font, fs, f, hp_trail)
 	if hp > 0 and hp_pct <= HP_CRITICAL:
 		var a := 0.45 + 0.45 * sin(_pulse)
-		draw_rect(hp_rect.grow(2 * f), Color(1, 0.2, 0.2, a), false, maxf(2.0, 2.0 * f))
-	y += BAR_H * f + PAD * f
-	_bar(Rect2(x, y, w, BAR_H * f), float(mana) / max_mana, Color(0.2, 0.42, 0.9), "Mana %d/%d" % [mana, max_mana], font, f)
-	y += BAR_H * f + PAD * f
-	_bar(Rect2(x, y, w, EXP_BAR_H * f), float(xp) / max_xp, Color(0.85, 0.68, 0.12), "Exp %d/%d" % [xp, max_xp], font, f, EXP_BAR_H / BAR_H)
-	y += EXP_BAR_H * f + PAD * f
-	var fs := UIScale.font(FONT, f)
-	draw_string(font, Vector2(x, y + fs), info_text(), HORIZONTAL_ALIGNMENT_LEFT, w, fs, Color(0.95, 0.9, 0.78))
+		draw_rect(hp_rect.grow(f), Color(1, 0.3, 0.3, a), false, maxf(1.5, 1.5 * f))
+	_bar(Rect2(x + bar_w + gap, pad, bar_w, row_h), float(mana) / max_mana, MANA_COLOR, "%d/%d" % [mana, max_mana], font, fs, f)
+	# Fila 2: barra fina de experiencia a todo el ancho (sin texto, como en el web móvil)
+	var er := Rect2(pad, pad + row_h + ROW_GAP * f, size.x - pad * 2, EXP_BAR_H * f)
+	draw_rect(er, Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(er.position, Vector2(er.size.x * clampf(float(xp) / max_xp, 0.0, 1.0), er.size.y)), EXP_COLOR)
 
-func _bar(r: Rect2, pct: float, col: Color, label: String, font: Font, f: float, text_scale: float = 1.0, trail: float = 0.0) -> void:
-	draw_rect(r, Color(0, 0, 0, 0.6))
+## Ancho de una "pastilla" (icono + valor)
+func _chip_width(icon: String, text: String, font: Font, fs: int, f: float) -> float:
+	var iw := (ICON * f + 3 * f) if icon != "" else 0.0
+	return 5 * f * 2 + iw + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+
+## Pastilla con icono dorado y valor (nivel, oro, mapa, posición). Devuelve su ancho.
+func _chip(r: Rect2, icon: String, text: String, font: Font, fs: int, f: float) -> float:
+	if r.size.x <= 0.0:
+		r.size.x = _chip_width(icon, text, font, fs, f)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.05)
+	sb.border_color = Color(1, 0.84, 0, 0.2)
+	sb.set_border_width_all(int(maxf(1.0, f)))
+	sb.set_corner_radius_all(int(4 * f))
+	draw_style_box(sb, r)
+	var x := r.position.x + 5 * f
+	var cy := r.position.y + r.size.y * 0.5
+	if icon != "":
+		_icon(icon, Vector2(x + ICON * f * 0.5, cy), ICON * f * 0.5)
+		x += ICON * f + 3 * f
+	draw_string(font, Vector2(x, cy + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GOLD)
+	return r.size.x
+
+## Iconos dibujados con primitivas (equivalentes a los SVG del web)
+func _icon(kind: String, c: Vector2, rad: float) -> void:
+	match kind:
+		"star":
+			var pts := PackedVector2Array()
+			for i in 10:
+				var a := -PI / 2 + i * PI / 5
+				pts.append(c + Vector2(cos(a), sin(a)) * (rad if i % 2 == 0 else rad * 0.45))
+			draw_colored_polygon(pts, GOLD)
+		"coin":
+			draw_circle(c, rad, GOLD)
+			draw_circle(c, rad * 0.55, Color(0.7, 0.55, 0.05))
+		"pin":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-rad * 0.6, -rad * 0.1), c + Vector2(rad * 0.6, -rad * 0.1), c + Vector2(0, rad)]), Color(0.94, 0.27, 0.27))
+			draw_circle(c + Vector2(0, -rad * 0.3), rad * 0.62, Color(0.94, 0.27, 0.27))
+			draw_circle(c + Vector2(0, -rad * 0.3), rad * 0.25, Color.WHITE)
+
+func _bar(r: Rect2, pct: float, col: Color, label: String, font: Font, fs: int, f: float, trail: float = 0.0) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.5)
+	sb.set_corner_radius_all(int(4 * f))
+	draw_style_box(sb, r)
 	if trail > pct:
-		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(1.0, 0.85, 0.5, 0.75))
-	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(pct, 0.0, 1.0), r.size.y)), col)
-	draw_rect(r, Color(1, 1, 1, 0.5), false, maxf(1.0, f))
-	var fs := UIScale.font(FONT * 0.8 * text_scale, f)
-	var tp := r.position + Vector2(4 * f, r.size.y * 0.5 + fs * 0.36)
-	draw_string_outline(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fs, int(maxf(2.0, 3 * f * text_scale)), Color(0, 0, 0, 0.9))
-	draw_string(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fs, Color.WHITE)
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(1.0, 0.85, 0.5, 0.6))
+	var fill := Rect2(r.position, Vector2(r.size.x * clampf(pct, 0.0, 1.0), r.size.y))
+	if fill.size.x > 0.0:
+		var fb := StyleBoxFlat.new()
+		fb.bg_color = col
+		fb.set_corner_radius_all(int(mini(4 * f, fill.size.x * 0.5)))
+		draw_style_box(fb, fill)
+		# Brillo superior: imita el degradado de las barras del web
+		draw_rect(Rect2(fill.position, Vector2(fill.size.x, fill.size.y * 0.4)), Color(1, 1, 1, 0.12))
+	var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var tp := Vector2(r.position.x + (r.size.x - tw) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.36)
+	draw_string_outline(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(maxf(2.0, 3 * f)), Color(0, 0, 0, 0.8))
+	draw_string(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 
 static func _panel_style(f: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.12, 0.72)
-	sb.border_color = Color(0.83, 0.69, 0.22, 0.8)
-	sb.set_border_width_all(int(maxf(1.0, 2.0 * f)))
+	sb.bg_color = Color(0.03, 0.05, 0.09, 0.88)
+	sb.border_color = Color(1, 0.84, 0, 0.6)
+	sb.set_border_width_all(int(maxf(1.0, f)))
 	sb.set_corner_radius_all(int(6 * f))
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = int(4 * f)
 	return sb
+
+## Botón cuadrado de la barra superior con el estilo de .hud-quick-btn del web:
+## fondo oscuro, borde dorado e icono dibujado (sin texto).
+static func style_top_button(btn: Button, icon: String, tip: String) -> void:
+	btn.text = ""
+	btn.tooltip_text = tip
+	btn.set_meta("hud_icon", icon)
+	btn.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 0.84, 0, 0.2) if st == "pressed" else Color(0.02, 0.03, 0.05, 0.88)
+		sb.border_color = GOLD if st in ["pressed", "hover"] else Color(1, 0.84, 0, 0.55)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(5)
+		if st == "focus":
+			sb.draw_center = false
+			sb.border_color = Color(0, 0, 0, 0)
+		btn.add_theme_stylebox_override(st, sb)
+	if not btn.draw.is_connected(_draw_top_icon.bind(btn)):
+		btn.draw.connect(_draw_top_icon.bind(btn))
+	btn.resized.connect(btn.queue_redraw)
+
+static func _draw_top_icon(btn: Button) -> void:
+	var c := btn.size * 0.5
+	var r := minf(btn.size.x, btn.size.y) * 0.24
+	var w := maxf(2.0, r * 0.22)
+	match String(btn.get_meta("hud_icon", "")):
+		"menu":  # tres rayas
+			for i in [-1, 0, 1]:
+				btn.draw_line(c + Vector2(-r, i * r * 0.7), c + Vector2(r, i * r * 0.7), GOLD, w)
+		"bag":  # bolsa/mochila
+			var body := Rect2(c + Vector2(-r * 0.85, -r * 0.35), Vector2(r * 1.7, r * 1.35))
+			btn.draw_rect(body, GOLD, false, w)
+			btn.draw_arc(c + Vector2(0, -r * 0.35), r * 0.45, PI, TAU, 10, GOLD, w)
+			btn.draw_line(c + Vector2(-r * 0.85, r * 0.15), c + Vector2(r * 0.85, r * 0.15), GOLD, w)
+		"spell":  # destello de cuatro puntas
+			var pts := PackedVector2Array()
+			for i in 8:
+				var a := -PI / 2 + i * PI / 4
+				pts.append(c + Vector2(cos(a), sin(a)) * (r * 1.05 if i % 2 == 0 else r * 0.3))
+			btn.draw_colored_polygon(pts, GOLD)

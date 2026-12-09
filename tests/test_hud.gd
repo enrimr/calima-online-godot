@@ -28,6 +28,18 @@ func _initialize() -> void:
 	check(is_equal_approx(hud.hp_trail, 0.4), "la barra retrasada alcanza a la vida real")
 	hud.update_stats(90, 100, 50, 50, 1, 0, "Ullathorpe", Vector2i(5, 5))
 	check(is_equal_approx(hud.hp_trail, 0.9), "al curarse la barra retrasada salta")
+	# Mismo diseño que el HUD web: alto igual al de los botones (40) y mapa/posición solo si cabe
+	check(is_equal_approx(hud.size.y, GameHUD.HEIGHT * hud.ui_scale) and is_equal_approx(GameHUD.HEIGHT, 40.0), "HUD de una fila + barra de experiencia (alto 40)")
+	hud.width_override = GameHUD.MIN_WIDTH
+	hud._layout()
+	check(not hud.shows_location(), "estrecho: sin mapa ni posición (como el web móvil)")
+	hud.width_override = GameHUD.BASE_WIDTH
+	hud._layout()
+	check(hud.shows_location(), "ancho: muestra mapa y posición")
+	var btn := Button.new()
+	GameHUD.style_top_button(btn, "menu", "Menú")
+	check(btn.text == "" and btn.get_meta("hud_icon") == "menu" and btn.tooltip_text == "Menú", "botón superior con icono, sin texto")
+	btn.free()
 	hud.queue_free()
 	print("FALLOS: %d" % failures)
 	quit(1 if failures > 0 else 0)

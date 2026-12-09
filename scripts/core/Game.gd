@@ -278,10 +278,10 @@ func _setup_ui() -> void:
 	quick_bars.use_requested.connect(_use_item_from_bar)
 	quick_bars.cast_requested.connect(func(key): _cast_spell(key, false))
 	quick_bars.layout_changed.connect(_layout_ui)
-	for b in [["InventoryButton", "INVENTARIO", "inventory"], ["SpellsButton", "HECHIZOS", "spells"]]:
+	for b in [["InventoryButton", "Inventario (I)", "inventory", "bag"], ["SpellsButton", "Hechizos (K)", "spells", "spell"]]:
 		var btn := Button.new()
 		btn.name = b[0]
-		btn.text = b[1]
+		GameHUDScript.style_top_button(btn, b[3], b[1])
 		btn.pressed.connect(func(): _toggle_panel(b[2]))
 		ui_layer.add_child(btn)
 	minimap = MinimapScript.new()
@@ -360,7 +360,8 @@ func _layout_ui() -> void:
 			buttons.append(b)
 	if menu_button:
 		buttons.append(menu_button)
-	var base_w := {"InventoryButton": 120.0, "SpellsButton": 120.0, "MenuButton": 110.0}
+	# Botones cuadrados con icono, como .hud-quick-btn del web
+	var base_w := {"InventoryButton": 40.0, "SpellsButton": 40.0, "MenuButton": 40.0}
 	var row_w := 0.0
 	for b in buttons:
 		row_w += base_w.get(String(b.name), 110.0) * f
@@ -541,7 +542,7 @@ func _add_menu_button() -> void:
 	# Crear botón de menú en la esquina superior derecha
 	var menu_button = Button.new()
 	menu_button.name = "MenuButton"
-	menu_button.text = "MENÚ"
+	GameHUDScript.style_top_button(menu_button, "menu", "Menú")
 	menu_button.pressed.connect(_on_menu_button_pressed)
 	ui_layer.add_child(menu_button)
 	_layout_ui()
