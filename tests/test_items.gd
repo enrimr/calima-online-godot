@@ -90,5 +90,17 @@ func _initialize() -> void:
 	_check(gs.player.hp > 10 and gs.player.mana == 85, "curar heridas cura y gasta maná")
 	game.minimap.queue_redraw()
 	await process_frame
+	print("Kit inicial del servidor")
+	# Como llega en game_joined: JSON de Mongo (números float, _id extra) con el kit del arquero
+	var cd = JSON.parse_string('{"inventory":[{"_id":"a","slot":1,"itemId":"BOW","quantity":1},' +
+		'{"_id":"b","slot":2,"itemId":"ARROW","quantity":200},{"_id":"c","slot":3,"itemId":"POTION_RED","quantity":5}],' +
+		'"equipment":{"weapon":"BOW","shield":null,"helmet":null,"armor":null},"spells":[]}')
+	game._on_online_game_joined({"characterData": cd})
+	_check(ItemSystem.count(gs.player, "ARROW") == 200 and ItemSystem.count(gs.player, "POTION_RED") == 5,
+		"game_joined carga el inventario del servidor")
+	_check(gs.player.equipment.get("weapon") == "BOW", "y equipa el arma del kit")
+	game.quick_bars.refresh()
+	var icons: Array = game.quick_bars.find_children("Icon", "ItemIcon", true, false)
+	_check(icons.size() >= 3, "la barra rápida muestra los objetos del kit")
 	print("FALLOS: %d" % failures)
 	quit(1 if failures else 0)
