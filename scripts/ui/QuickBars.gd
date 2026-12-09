@@ -15,9 +15,12 @@ signal cast_requested(spell_key: String)
 signal layout_changed
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
+const WebStyle = preload("res://scripts/ui/WebStyle.gd")
 const SPELLS_PER_PAGE := 4
 const SLOT := 48.0
 const GAP := 4.0
+## Relleno de la barra (.inventory-bottom / .mobile-spells-bar del web)
+const PAD := 4.0
 
 var player = null
 var selected_spell := ""
@@ -37,7 +40,7 @@ func _ready() -> void:
 func slots_per_page() -> int:
 	var w := area.size.x
 	var n := 6 if w <= 768.0 else (8 if w <= 1024.0 else 9)
-	var fit := int(floor((w - 2.0 * _nav_w() + GAP * _f) / ((SLOT + GAP) * _f)))
+	var fit := int(floor((w - 2.0 * _nav_w() - 2.0 * PAD * _f + GAP * _f) / ((SLOT + GAP) * _f)))
 	return clampi(mini(n, fit), 1, 9)
 
 func inventory_pages() -> int:
@@ -55,7 +58,7 @@ func height() -> float:
 	if not player:
 		return 0.0
 	var rows := 2 if has_spells() else 1
-	return rows * SLOT * _f + (rows - 1) * GAP * _f
+	return rows * (SLOT + 2.0 * PAD) * _f + (rows - 1) * GAP * _f
 
 ## Coloca las barras pegadas al borde inferior de `r`
 func place(r: Rect2, f: float) -> void:
@@ -83,7 +86,7 @@ func refresh() -> void:
 		layout_changed.emit()
 
 func _nav_w() -> float:
-	return 32.0 * _f
+	return 24.0 * _f
 
 func _clear() -> void:
 	for c in get_children():
@@ -102,12 +105,21 @@ func _build() -> void:
 		_spell_row = _build_spells()
 		rows.append(_spell_row)
 	var y := bottom - height()
+	var p := PAD * _f
 	for row in rows:
+		# Fondo de la barra como en el web: negro, borde dorado (inventario) o morado (hechizos)
+		var bg := Panel.new()
+		bg.name = String(row.name) + "Bg"
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg.add_theme_stylebox_override("panel", WebStyle.bar(_f, WebStyle.PURPLE if row == _spell_row else WebStyle.GOLD))
+		add_child(bg)
 		add_child(row)
 		var w: float = row.get_combined_minimum_size().x
 		row.size = Vector2(w, SLOT * _f)
-		row.position = Vector2(area.position.x + (area.size.x - w) * 0.5, y)
-		y += (SLOT + GAP) * _f
+		row.position = Vector2(area.position.x + (area.size.x - w) * 0.5, y + p)
+		bg.position = row.position - Vector2(p, p)
+		bg.size = row.size + Vector2(p, p) * 2.0
+		y += (SLOT + 2.0 * PAD + GAP) * _f
 
 func _row() -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -118,9 +130,9 @@ func _nav(text: String, enabled: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(_nav_w(), SLOT * _f)
-	b.add_theme_font_size_override("font_size", UIScale.font(14, _f))
+	b.add_theme_font_size_override("font_size", UIScale.font(12, _f))
 	b.disabled = not enabled
-	b.focus_mode = Control.FOCUS_NONE
+	WebStyle.page_button(b, _f)
 	b.pressed.connect(cb)
 	return b
 
@@ -133,15 +145,6 @@ func _slot(name_: String) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	b.add_theme_font_size_override("font_size", UIScale.font(11, _f))
 	return b
-
-func _style(b: Button, border: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.12, 0.85)
-	sb.border_color = border
-	sb.set_border_width_all(int(maxf(2.0, 2.0 * _f)))
-	sb.set_corner_radius_all(int(6 * _f))
-	for s in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(s, sb)
 
 func _add_icon(b: Button, icon: Control) -> void:
 	icon.name = "Icon"
@@ -172,16 +175,17 @@ func _build_inventory() -> HBoxContainer:
 			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.tooltip_text = "Espacio vacío (Slot %d)" % s
 			b.disabled = true
-			_style(b, Color(0.3, 0.3, 0.35))
+			WebStyle.item_slot(b, _f, false, false, true)
 		else:
 			var id: String = e.itemId
 			var total := ItemSystem.count(player, id)
 			var equipped := ItemSystem.is_equipped(player, id)
-			b.text = str(total)
 			_add_icon(b, ItemIcon.for_item(id))
+			# Cantidad en la esquina, como .item-quantity del web
+			b.add_child(WebStyle.badge(str(total), _f, Color(0, 0, 0, 0.8), WebStyle.GOLD))
 			b.tooltip_text = "%s (%d total)%s\nSlot: %d" % [GameData.item_name(id), total,
 				" [EQUIPADO]" if equipped else "", s]
-			_style(b, Color("4ade80") if equipped else Color(0.83, 0.69, 0.22))
+			WebStyle.item_slot(b, _f, equipped)
 			b.pressed.connect(func(): use_requested.emit(id))
 		row.add_child(b)
 	row.add_child(_nav("▶", inv_page < pages - 1, func(): inv_page += 1; refresh()))
@@ -199,11 +203,12 @@ func _build_spells() -> HBoxContainer:
 		if idx < player.spells.size():
 			var key := str(player.spells[idx].spellId)
 			var sp := GameData.spell(key)
-			b.text = str(int(sp.get("manaRequired", 0)))
-			b.add_theme_color_override("font_color", Color("60a5fa"))
 			_add_icon(b, ItemIcon.for_spell(key))
+			# Coste de maná en la esquina, como .spell-mana-cost del web
+			b.add_child(WebStyle.badge(str(int(sp.get("manaRequired", 0))), _f,
+				WebStyle.MANA_BADGE, Color.WHITE, Color("2563eb")))
 			b.tooltip_text = "%s - maná %d" % [str(sp.get("name", key)), int(sp.get("manaRequired", 0))]
-			_style(b, Color("ffd34d") if key == selected_spell else Color(0.55, 0.36, 0.96))
+			WebStyle.spell_slot(b, _f, key == selected_spell)
 			b.pressed.connect(func():
 				selected_spell = key
 				cast_requested.emit(key)
@@ -213,7 +218,7 @@ func _build_spells() -> HBoxContainer:
 			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.tooltip_text = "Slot vacío"
 			b.disabled = true
-			_style(b, Color(0.3, 0.3, 0.35))
+			WebStyle.spell_slot(b, _f, false, true)
 		row.add_child(b)
 	row.add_child(_nav("▶", spell_page < spell_pages() - 1, func(): spell_page += 1; refresh()))
 	return row

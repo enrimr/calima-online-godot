@@ -35,7 +35,7 @@ func _initialize() -> void:
 	check(inv != null, "barra de inventario visible")
 	check(bars.get_node_or_null("SpellsBar") == null, "sin hechizos no hay barra de hechizos (como el web)")
 	var s1: Button = inv.get_node("Inv1")
-	check(s1.text == "3" and s1.get_node_or_null("Icon") != null, "casilla con icono y cantidad total")
+	check(s1.get_node_or_null("Badge") != null and s1.get_node("Badge").text == "3" and s1.get_node_or_null("Icon") != null, "casilla con icono y cantidad total")
 	check(inv.get_node("Inv3").disabled and inv.get_node("Inv3").text == "-", "casilla vacía con '-'")
 	check(bars.slots_per_page() <= 9 and bars.slots_per_page() >= 1, "6/8/9 casillas por página según el ancho")
 	inv.get_node("Inv2").pressed.emit()
@@ -51,7 +51,7 @@ func _initialize() -> void:
 	game._update_ui()
 	var sp = bars.get_node_or_null("SpellsBar")
 	check(sp != null, "aparece la barra de hechizos")
-	check(sp.get_node("Spell1").text == str(int(GameData.spell("MAGIC_ARROW").manaRequired)), "muestra el coste de maná")
+	check(sp.get_node("Spell1/Badge").text == str(int(GameData.spell("MAGIC_ARROW").manaRequired)), "muestra el coste de maná")
 	check(bars.spell_pages() == 2, "5 hechizos = 2 páginas de 4")
 	var next: Button = sp.get_child(sp.get_child_count() - 1)
 	next.pressed.emit()
@@ -70,6 +70,12 @@ func _initialize() -> void:
 		for b in ["attack", "interact", "chat"]:
 			var btn: Dictionary = mc.get_button(b)
 			check(not r.has_point(btn.pos), "%s no tapa el botón %s" % [row.name, b])
+
+	for n in ["InventoryBar", "SpellsBar"]:
+		var bg = bars.get_node_or_null(n + "Bg")
+		var row = bars.get_node(n)
+		check(bg is Panel and Rect2(bg.position, bg.size).encloses(Rect2(row.position, row.size)), n + " con fondo de barra como el web")
+		check(bg.position.y >= area.end.y - 0.5, n + " (fondo) no invade la zona libre")
 
 	print("\n%s" % ("TODO OK" if failures == 0 else "%d FALLOS" % failures))
 	quit(1 if failures > 0 else 0)

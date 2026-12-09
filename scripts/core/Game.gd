@@ -439,6 +439,12 @@ func _update_ui() -> void:
 		player.experience, player.calculate_exp_needed(player.level))
 	if mobile_controls and mobile_controls.set_spell_available(can_cast_spells()):
 		_layout_ui()
+	if minimap:
+		var chat_box = ui_layer.get_node_or_null("ChatBox")
+		var dialog = npc_controller.get_dialog() if npc_controller else null
+		minimap.covered = (panels != null and panels.is_open()) \
+			or (chat_box != null and chat_box.mobile_mode and chat_box.visible) \
+			or (dialog != null and is_instance_valid(dialog) and dialog.visible)
 	if quick_bars:
 		if quick_bars.player != player:
 			quick_bars.player = player

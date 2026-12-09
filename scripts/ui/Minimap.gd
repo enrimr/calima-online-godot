@@ -5,12 +5,23 @@ extends Control
 ## Tecla M o tocarlo para mostrar/ocultar.
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
-const SIZE := 150.0
+const WebStyle = preload("res://scripts/ui/WebStyle.gd")
+## Lado en píxeles de diseño: contenido para no comerse la pantalla en vertical
+const SIZE := 130.0
+## Marco como #minimapCanvas del web: fondo negro, borde dorado 2px, esquinas de 5px
+const FRAME_PAD := 4.0
 
 var game_state: Node
 var _tex: ImageTexture = null
 var _map_ref: Array = []
 var collapsed := false
+## Una ventana (inventario, chat, diálogo) ocupa su sitio: no se dibuja ni recibe toques
+var covered := false:
+	set(v):
+		if covered != v:
+			covered = v
+			mouse_filter = Control.MOUSE_FILTER_IGNORE if v else Control.MOUSE_FILTER_STOP
+			queue_redraw()
 
 func _ready() -> void:
 	game_state = get_node_or_null("/root/GameState")
@@ -46,14 +57,20 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	if not game_state or game_state.map.is_empty():
+	if covered or not game_state or game_state.map.is_empty():
 		return
 	var s := side()
 	size = Vector2.ONE * s
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
+	var f := UIScale.factor(get_viewport_rect().size)
+	draw_style_box(WebStyle.box(Color(0, 0, 0, 0.85), WebStyle.GOLD, 2.0, 5.0, 0.0, f), Rect2(Vector2.ZERO, size))
 	if collapsed:
-		draw_string(ThemeDB.fallback_font, Vector2(s * 0.3, s * 0.65), "M", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 0.45))
+		var fs := int(s * 0.45)
+		var font := ThemeDB.fallback_font
+		var tw := font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(font, Vector2((s - tw) * 0.5, s * 0.5 + fs * 0.36), "M", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, WebStyle.GOLD)
 		return
+	var pad := FRAME_PAD * f
+	s -= pad * 2.0
 	if not is_same(_map_ref, game_state.map):
 		_rebuild()
 	if not _tex:
@@ -80,4 +97,3 @@ func _draw() -> void:
 	var pl = game_state.player
 	if pl:
 		draw_circle(off + (Vector2(pl.grid_x, pl.grid_y) + Vector2(0.5, 0.5)) * k, dot * 1.6, Color("facc15"))
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.83, 0.69, 0.22), false, 2.0)

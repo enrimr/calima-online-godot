@@ -1,6 +1,7 @@
 extends Control
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
+const WebStyle = preload("res://scripts/ui/WebStyle.gd")
 
 # Referencias a nodos de UI
 @onready var messages_container = $ChatContainer/VBoxContainer/ScrollContainer/MessagesList
@@ -67,6 +68,7 @@ func _ready():
 	if send_button:
 		send_button.pressed.connect(_on_send_button_pressed)
 	
+	_apply_web_style(1.0)
 	# Conectar eventos de socket
 	_connect_socket_events()
 	
@@ -428,7 +430,7 @@ func _ensure_header() -> void:
 	var title := Label.new()
 	title.text = "Chat"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_color_override("font_color", Color("ffd34d"))
+	title.add_theme_color_override("font_color", WebStyle.GOLD)
 	_header.add_child(title)
 	var close := Button.new()
 	close.name = "CloseButton"
@@ -459,6 +461,23 @@ func _apply_mobile_layout() -> void:
 		send_button.custom_minimum_size = Vector2(80 * f, touch)
 	if _header:
 		_header.get_node("CloseButton").custom_minimum_size = Vector2(80 * f, touch)
+	_apply_web_style(f)
+
+## Mismo aspecto que .chat-section del web en móvil: panel azul noche translúcido con borde
+## dorado fino, campo de texto negro con borde dorado suave y botón Enviar dorado.
+func _apply_web_style(f: float) -> void:
+	var panel := get_node_or_null("ChatContainer") as PanelContainer
+	if panel:
+		panel.add_theme_stylebox_override("panel", WebStyle.box(Color(0.03, 0.047, 0.094, 0.85), WebStyle.GOLD, 1.0, 8.0, 6.0, f))
+	var log_bg := scroll_container as ScrollContainer
+	if log_bg:
+		log_bg.add_theme_stylebox_override("panel", WebStyle.box(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), 0.0, 5.0, 4.0, f))
+	if chat_input:
+		WebStyle.line_edit(chat_input, f)
+	if send_button:
+		WebStyle.button(send_button, f)
+	if _header:
+		WebStyle.button(_header.get_node("CloseButton"), f)
 
 ## En la versión web móvil el canvas de Godot no abre el teclado del teléfono.
 ## Solución: un <input> HTML real colocado exactamente encima del campo del chat.
