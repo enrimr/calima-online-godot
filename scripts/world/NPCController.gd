@@ -15,6 +15,8 @@ signal trade_requested(npc)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const DIALOG_WIDTH := 480.0
+## Daño extra de hechizos por nivel del lanzador (igual que config/balance.js del servidor)
+const SPELL_DAMAGE_PER_LEVEL := 3
 
 const NPCEntityScript = preload("res://scripts/entities/NPCEntity.gd")
 const WANDER_RADIUS := 5
@@ -466,7 +468,7 @@ func cast_spell(key: String, free: bool = false) -> bool:
 	player.show_chat_bubble(str(sp.get("words", "")), 1.5)
 	match str(sp.get("type", "")):
 		"heal":
-			var amount := rng.randi_range(int(sp.healing.min), int(sp.healing.max))
+			var amount := rng.randi_range(int(sp.healing.min), int(sp.healing.max)) + int(sp.healing.get("perLevel", 0)) * player.level
 			player.heal(amount)
 			message.emit("✨ %s: recuperas %d de vida." % [sp.name, amount], "info")
 		"buff":
@@ -478,7 +480,7 @@ func cast_spell(key: String, free: bool = false) -> bool:
 				ItemSystem.cure_poison(player)
 				message.emit("✨ %s: te sientes purificado." % sp.name, "info")
 		"damage":
-			_spell_hit(target, key, rng.randi_range(int(sp.damage.min), int(sp.damage.max)) + player.level)
+			_spell_hit(target, key, rng.randi_range(int(sp.damage.min), int(sp.damage.max)) + SPELL_DAMAGE_PER_LEVEL * player.level)
 		"debuff":
 			if game_state.is_online:
 				# El servidor aplica la parálisis/veneno y avisa con npc_status_changed / npc_hp_changed
