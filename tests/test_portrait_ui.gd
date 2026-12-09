@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Tests headless: móvil en vertical (viewport estrecho y alto). La barra superior
-## (HUD + INVENTARIO/HECHIZOS/MENÚ) no se solapa, solo hay un chat (oculto en táctil)
+## (HUD + botones de inventario/hechizos/menú) no se solapa, solo hay un chat (oculto en táctil)
 ## y la pantalla de login se agranda.
 ## Ejecutar: godot --headless --path . --script res://tests/test_portrait_ui.gd
 
