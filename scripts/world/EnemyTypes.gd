@@ -11,6 +11,8 @@ const STATS := {
 	"orc": {"hp": 50, "move": 600, "attack": 1500, "dmg": [8, 15], "gold": [20, 40], "exp": 80, "color": "3f6b2a", "name": "Orco"},
 	"troll": {"hp": 120, "move": 500, "attack": 1200, "dmg": [15, 25], "gold": [50, 100], "exp": 200, "color": "5d7052", "name": "Troll"},
 	"dragon": {"hp": 200, "move": 400, "attack": 1000, "dmg": [20, 35], "gold": [100, 200], "exp": 500, "color": "b0302a", "name": "Dragón"},
+	"lion": {"hp": 260, "move": 350, "attack": 900, "dmg": [28, 42], "gold": [120, 220], "exp": 700, "color": "c8902e", "name": "León Fiero"},
+	"great_dragon": {"hp": 1500, "move": 450, "attack": 1100, "dmg": [55, 85], "gold": [1500, 2500], "exp": 6000, "color": "7a1a18", "name": "Gran Dragón Ancestral"},
 	"elemental": {"hp": 60, "move": 700, "attack": 1600, "dmg": [12, 20], "gold": [25, 45], "exp": 100, "color": "3fa7d6", "name": "Elemental"},
 	"slime": {"hp": 20, "move": 1000, "attack": 2500, "dmg": [2, 6], "gold": [5, 12], "exp": 15, "color": "6fd16a", "name": "Slime"},
 	"wolf": {"hp": 35, "move": 700, "attack": 1800, "dmg": [6, 12], "gold": [12, 25], "exp": 45, "color": "7a7a80", "name": "Lobo"},
