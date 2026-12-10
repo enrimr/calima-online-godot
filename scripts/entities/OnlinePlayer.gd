@@ -22,6 +22,8 @@ var _body: ColorRect
 var _hp_fill: ColorRect
 var _name_label: Label
 var _move_tween: Tween
+var _boat_back: Node2D = null
+var _boat_front: Node2D = null
 
 const FACTION_COLORS = {
 	"ciudadano": Color(0.4, 0.7, 1.0),
@@ -70,6 +72,7 @@ func _ready() -> void:
 	add_child(_name_label)
 
 	_refresh_visuals()
+	_update_boat()
 
 func update_state(data: Dictionary) -> void:
 	if data.has("hp"):
@@ -98,6 +101,7 @@ func set_grid_position(x: int, y: int, animate: bool = true) -> void:
 		heading = 0
 	grid_x = x
 	grid_y = y
+	_update_boat()
 	var target = Vector2(x * GameConfig.TILE_SIZE, y * GameConfig.TILE_SIZE)
 	if _move_tween and _move_tween.is_valid():
 		_move_tween.kill()
@@ -128,3 +132,24 @@ func _refresh_visuals() -> void:
 	_body.color = color
 	_hp_fill.size.x = GameConfig.TILE_SIZE * clampf(float(hp) / float(max_hp), 0.0, 1.0)
 	_name_label.text = "%s [%d]" % [username, level]
+
+## Los demás jugadores también se ven dentro de la barca cuando están en el agua
+func _update_boat() -> void:
+	if not is_inside_tree():
+		return
+	var gs = get_node_or_null("/root/GameState")
+	var sailing: bool = gs != null and not is_ghost and Boat.is_water(gs, grid_x, grid_y)
+	if sailing and not is_instance_valid(_boat_back):
+		_boat_back = BoatSprite.new()
+		_boat_back.name = "BoatBack"
+		add_child(_boat_back)
+		_boat_front = BoatSprite.new()
+		_boat_front.name = "BoatFront"
+		_boat_front.front = true
+		add_child(_boat_front)
+	if is_instance_valid(_boat_back):
+		_boat_back.visible = sailing
+		_boat_front.visible = sailing
+
+func is_sailing() -> bool:
+	return is_instance_valid(_boat_back) and _boat_back.visible

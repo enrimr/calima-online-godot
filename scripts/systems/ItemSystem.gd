@@ -123,6 +123,10 @@ static func load_from(player, char_data: Dictionary) -> void:
 	for s in (sp if sp is Array else []):
 		var key := str(s.get("spellId", "")) if s is Dictionary else str(s)
 		learn_spell(player, key)
+	var sk = char_data.get("skills", {})
+	if sk is Dictionary and sk.get("carpentry") != null:
+		player.carpentry = clampi(int(sk.carpentry), 1, Boat.MAX_SKILL)
+	player.has_boat = bool(char_data.get("hasBoat", false))
 	if char_data.has("criminalStatus") and char_data.criminalStatus != null:
 		player.criminal_points = int(char_data.criminalStatus)
 
@@ -136,6 +140,7 @@ static func save_data(player) -> Dictionary:
 		"equipment": eq,
 		"spells": player.spells.duplicate(true),
 		"stats": {"hp": player.hp, "mana": player.mana, "maxMana": player.max_mana, "gold": player.gold},
+		"skills": {"carpentry": int(player.carpentry)},
 	}
 
 # ==================== USO Y EQUIPO ====================
@@ -215,6 +220,8 @@ static func use_item(player, id: String) -> Dictionary:
 			return {"ok": false, "message": "No puedes aprender más hechizos."}
 		remove_item(player, id, 1)
 		return {"ok": true, "message": "¡Has aprendido el hechizo %s!" % spell_name(key)}
+	if str(it.get("use", "")) == "carpentry":
+		return Boat.carve(player)
 	if is_equippable(id):
 		return {"ok": true, "message": toggle_equip(player, id)}
 	if type != "consumable":

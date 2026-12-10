@@ -167,7 +167,7 @@
    "name": "Madera",
    "icon": "🪵",
    "stackable": true,
-   "maxStack": 100,
+   "maxStack": 10000,
    "type": "resource",
    "description": "Madera común para construcción"
   },
@@ -416,6 +416,16 @@
    "defense": 3,
    "manaBonus": 10,
    "description": "Capucha de mago (+3 defensa, +10 mana máximo)"
+  },
+  "CARPENTER_SAW": {
+   "name": "Serrucho de Carpintero",
+   "icon": "🪚",
+   "stackable": false,
+   "maxStack": 1,
+   "sprite": "saw",
+   "type": "tool",
+   "use": "carpentry",
+   "description": "Herramienta para construir. Úsala con madera para entrenar Carpintería (la barca pide nivel 10)"
   }
  },
  "spells": {
@@ -619,6 +629,11 @@
     "itemType": "ARROW",
     "quantity": 500,
     "price": 2
+   },
+   {
+    "itemType": "CARPENTER_SAW",
+    "quantity": 10,
+    "price": 150
    }
   ],
   "blacksmith_ullathorpe": [
