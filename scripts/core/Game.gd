@@ -72,6 +72,8 @@ func _ready() -> void:
 	
 	# Controles táctiles (móvil / tablet / navegador móvil)
 	_setup_mobile_controls()
+	if game_menu:
+		game_menu.set_controls_shown(mobile_controls != null)
 	
 	# Modo online: conectar por Socket.IO y sincronizar jugadores
 	if game_state.is_online:
@@ -335,7 +337,7 @@ func _base_free_area() -> Rect2:
 	var vp := get_viewport().get_visible_rect().size
 	var m := UIScale.MARGIN * UIScale.factor(vp)
 	var top: float = maxf(_top_bar_bottom, hud.bottom_y() if hud else 0.0) + m
-	if not mobile_controls:
+	if not mobile_controls or not mobile_controls.visible:
 		return Rect2(m, top, vp.x - 2.0 * m, maxf(vp.y - m - top, 0.0))
 	# Opción A: franja a todo el ancho por encima de los controles (vertical)
 	var band := Rect2(m, top, vp.x - 2.0 * m, maxf(mobile_controls.controls_top() - m - top, 0.0))
@@ -537,12 +539,46 @@ func _setup_game_menu() -> void:
 	# Conectar señal para salir de la partida
 	game_menu.quit_to_login_requested.connect(_on_quit_to_login_requested)
 	game_menu.faction_requested.connect(_on_faction_requested)
+	game_menu.action_requested.connect(_on_menu_action)
 	
 	add_child(game_menu)
 	print("📋 Game menu added")
 	
 	# Añadir botón de menú a la UI
 	_add_menu_button()
+
+## Opciones del menú (las mismas que el menú del web)
+func _on_menu_action(action: String) -> void:
+	if action.begins_with("notify:"):
+		_system_message(action.substr(7), "info")
+		return
+	match action:
+		"minimap":
+			if minimap:
+				minimap.visible = not minimap.visible
+		"spells":
+			_toggle_panel("spells")
+		"controls":
+			set_touch_controls_shown(mobile_controls == null or not mobile_controls.visible)
+		"manual":
+			var url: String = game_menu.manual_url() if game_menu else ""
+			if not url.is_empty():
+				OS.shell_open(url)
+
+## Mostrar/ocultar la cruceta y los botones táctiles (como toggleTouchControls del web)
+func set_touch_controls_shown(shown: bool) -> void:
+	if shown and mobile_controls == null:
+		_setup_mobile_controls(true)
+	elif mobile_controls:
+		if not shown:
+			mobile_controls.release_all()
+		mobile_controls.visible = shown
+		var controls_label = ui_layer.get_node_or_null("ControlsLabel")
+		if controls_label:
+			controls_label.visible = not shown
+		_layout_ui()
+	if game_menu:
+		game_menu.set_controls_shown(shown)
 
 func _add_menu_button() -> void:
 	# Crear botón de menú en la esquina superior derecha
@@ -671,6 +707,8 @@ func _on_npc_dialog_opened() -> void:
 func _input(event: InputEvent) -> void:
 	if mobile_controls == null and event is InputEventScreenTouch and event.pressed:
 		_setup_mobile_controls(true)
+		if game_menu:
+			game_menu.set_controls_shown(true)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:

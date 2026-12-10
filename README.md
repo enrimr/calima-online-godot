@@ -329,3 +329,13 @@ godot --headless --path . --script res://tests/test_socket_protocol.gd
 godot --headless --path . --script res://tests/test_world_maps.gd
 godot --headless --path . --script res://tests/test_server_status.gd
 ```
+
+## Web deployment: server connection
+
+The web build talks to the game server through its own domain: nginx proxies
+`/api`, `/health` and `/socket.io` to the server, so it does not depend on CORS
+or on the Godot domain being listed in the server's `CORS_ORIGIN`.
+
+- `API_URL` — server API URL used as the proxy target (default:
+  `https://calima-online-server-production.up.railway.app/api`).
+- `WEB_URL` — optional web client URL; enables the "Manual del Juego" menu entry (`$WEB_URL/manual/`).

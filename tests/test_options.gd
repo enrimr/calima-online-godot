@@ -92,6 +92,38 @@ func _initialize() -> void:
 		check(absf(settings.sfx_volume - 0.25) < 0.001, "slider cambia el volumen de sonidos")
 		menu._show_main_options()
 		check(not menu.options_container.visible and menu.menu_container.visible, "Volver regresa al menú")
+		# Opciones del menú web
+		for id in ["continue", "options", "minimap", "stats", "spells", "music", "sfx", "controls"]:
+			check(menu.menu_buttons.has(id), "opción de menú '%s'" % id)
+		menu._on_stats_pressed()
+		check(menu.stats_container.visible and menu.stats_label.text.contains("Nivel:"), "pantalla de Estadísticas")
+		menu._show_main_options()
+		var music_before: bool = settings.music_enabled
+		menu.menu_buttons.music.pressed.emit()
+		check(settings.music_enabled != music_before and not menu.is_menu_open, "Música on/off cambia el ajuste y cierra el menú")
+		check(menu.option_controls.music_enabled.button_pressed == settings.music_enabled, "casilla de Música sincronizada")
+		var sfx_before: bool = settings.sfx_enabled
+		menu.open_menu()
+		menu.menu_buttons.sfx.pressed.emit()
+		check(settings.sfx_enabled != sfx_before, "Efectos on/off cambia el ajuste")
+		settings.set_value("sfx_enabled", true)
+		var mm_before: bool = game.minimap.visible
+		menu.open_menu()
+		menu.menu_buttons.minimap.pressed.emit()
+		check(game.minimap.visible != mm_before, "Minimapa desde el menú")
+		game.minimap.visible = mm_before
+		menu.open_menu()
+		menu.menu_buttons.spells.pressed.emit()
+		check(game.panels.is_open(), "Hechizos desde el menú abre el panel")
+		game.panels.close()
+		menu.open_menu()
+		menu.menu_buttons.controls.pressed.emit()
+		check(not mc.visible and menu.menu_buttons.controls.text == "Mostrar controles", "Ocultar controles")
+		check(game._base_free_area().end.y > mc.controls_top(), "sin controles el juego usa toda la altura")
+		menu.open_menu()
+		menu.menu_buttons.controls.pressed.emit()
+		check(mc.visible and menu.menu_buttons.controls.text == "Ocultar controles", "Mostrar controles")
+		check(menu.manual_url() == "", "sin WEB_URL no hay Manual (escritorio)")
 		menu.close_menu()
 	paused = false
 	quit(1 if failures > 0 else 0)

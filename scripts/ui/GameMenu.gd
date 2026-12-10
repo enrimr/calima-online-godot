@@ -5,6 +5,8 @@ extends CanvasLayer
 
 signal quit_to_login_requested
 signal faction_requested(faction_id: String)
+## Opción del menú que resuelve el juego: minimap, spells, controls, manual, notify:<texto>
+signal action_requested(action: String)
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const WebStyle = preload("res://scripts/ui/WebStyle.gd")
@@ -17,6 +19,10 @@ var faction_container: VBoxContainer
 var faction_label: Label
 ## Controles de Opciones por clave de Settings (sliders y casillas), para los tests
 var option_controls: Dictionary = {}
+## Botones del menú principal por id (continue, options, minimap, stats, spells, ...)
+var menu_buttons: Dictionary = {}
+var stats_container: VBoxContainer
+var stats_label: Label
 
 var is_menu_open: bool = false
 
@@ -90,31 +96,27 @@ func _create_menu_ui() -> void:
 	spacer1.custom_minimum_size = Vector2(0, 20)
 	menu_container.add_child(spacer1)
 	
-	# Botón: Continuar
-	var continue_button = Button.new()
-	continue_button.text = "Continuar"
-	continue_button.custom_minimum_size = Vector2(0, 50)
-	continue_button.add_theme_font_size_override("font_size", 18)
-	continue_button.pressed.connect(_on_continue_pressed)
-	menu_container.add_child(continue_button)
-	
-	# Botón: Opciones (tamaño de botones, sonidos y música)
-	var options_button = Button.new()
-	options_button.text = "Opciones"
-	options_button.custom_minimum_size = Vector2(0, 50)
-	options_button.add_theme_font_size_override("font_size", 18)
-	options_button.pressed.connect(_on_options_pressed)
-	menu_container.add_child(options_button)
-
-	# Botón: Facción (solo online; la guarda el servidor)
+	# Opciones del menú web (index.html #mobileMenu) en dos columnas para que quepan
+	var grid = GridContainer.new()
+	grid.name = "MenuGrid"
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	menu_container.add_child(grid)
+	_menu_button(grid, "Continuar", "continue", _on_continue_pressed)
+	_menu_button(grid, "Opciones", "options", _on_options_pressed)
+	if not manual_url().is_empty():
+		_menu_button(grid, "Manual del Juego", "manual", func(): _request("manual"))
+	_menu_button(grid, "Minimapa", "minimap", func(): _request("minimap"))
+	_menu_button(grid, "Estadísticas", "stats", _on_stats_pressed)
+	_menu_button(grid, "Hechizos", "spells", func(): _request("spells"))
+	_menu_button(grid, "Música on/off", "music", func(): _toggle_setting("music_enabled", "Música"))
+	_menu_button(grid, "Efectos on/off", "sfx", func(): _toggle_setting("sfx_enabled", "Efectos"))
+	_menu_button(grid, "Ocultar controles", "controls", func(): _request("controls"))
+	# Facción (solo online; la guarda el servidor)
 	var gs = get_node_or_null("/root/GameState")
 	if gs and gs.is_online:
-		var faction_button = Button.new()
-		faction_button.text = "Facción"
-		faction_button.custom_minimum_size = Vector2(0, 50)
-		faction_button.add_theme_font_size_override("font_size", 18)
-		faction_button.pressed.connect(_on_faction_pressed)
-		menu_container.add_child(faction_button)
+		_menu_button(grid, "Facción", "faction", _on_faction_pressed)
 	
 	# Spacer
 	var spacer2 = Control.new()
@@ -142,6 +144,100 @@ func _create_menu_ui() -> void:
 	_create_confirm_ui(margin)
 	_create_options_ui(margin)
 	_create_faction_ui(margin)
+	_create_stats_ui(margin)
+
+func _menu_button(parent: Control, text: String, id: String, cb: Callable) -> Button:
+	var b = Button.new()
+	b.name = "Menu_" + id
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 46)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.add_theme_font_size_override("font_size", 17)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	menu_buttons[id] = b
+	return b
+
+## Acciones que resuelve Game.gd (minimapa, hechizos, controles, manual); cierra el menú
+func _request(action: String) -> void:
+	close_menu()
+	action_requested.emit(action)
+
+## Música / Efectos on/off como en el web: invierte el ajuste y lo guarda
+func _toggle_setting(key: String, text: String) -> void:
+	var settings = get_node_or_null("/root/Settings")
+	if not settings:
+		return
+	var on: bool = not settings.get(key)
+	settings.set_value(key, on)
+	if option_controls.has(key):
+		option_controls[key].set_pressed_no_signal(on)
+	close_menu()
+	action_requested.emit("notify:%s: %s" % [text, "activado" if on else "desactivado"])
+
+## Texto del botón de controles táctiles según estén visibles o no
+func set_controls_shown(shown: bool) -> void:
+	if menu_buttons.has("controls"):
+		menu_buttons.controls.text = "Ocultar controles" if shown else "Mostrar controles"
+
+## Manual del juego: lo sirve el cliente web en /manual (WEB_URL en /config.json)
+func manual_url() -> String:
+	var web := ServerStatus.read_web_config("WEB_URL").strip_edges()
+	if not (web.begins_with("http://") or web.begins_with("https://")):
+		return ""
+	while web.ends_with("/"):
+		web = web.substr(0, web.length() - 1)
+	return web + "/manual/"
+
+## Pantalla de Estadísticas del personaje (como showCharacterStats del web)
+func _create_stats_ui(parent: Control) -> void:
+	stats_container = VBoxContainer.new()
+	stats_container.name = "Stats"
+	stats_container.add_theme_constant_override("separation", 8)
+	stats_container.visible = false
+	parent.add_child(stats_container)
+	var title = Label.new()
+	title.text = "ESTADÍSTICAS"
+	title.add_theme_font_size_override("font_size", 28)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats_container.add_child(title)
+	stats_label = Label.new()
+	stats_label.name = "StatsText"
+	stats_label.add_theme_font_size_override("font_size", 18)
+	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stats_container.add_child(stats_label)
+	var back = Button.new()
+	back.text = "Volver"
+	back.custom_minimum_size = Vector2(0, 50)
+	back.add_theme_font_size_override("font_size", 18)
+	back.pressed.connect(_show_main_options)
+	stats_container.add_child(back)
+
+static func stats_text(p, faction: String = "") -> String:
+	if p == null:
+		return "Sin personaje."
+	var lines := []
+	if str(p.character_name) != "":
+		lines.append("Nombre: %s" % p.character_name)
+	if str(p.character_class) != "" or str(p.race) != "":
+		lines.append("Clase: %s   Raza: %s" % [str(p.character_class).capitalize(), str(p.race).capitalize()])
+	lines.append("Nivel: %d" % p.level)
+	lines.append("Experiencia: %d / %d" % [p.experience, p.calculate_exp_needed(p.level)])
+	lines.append("Vida: %d / %d" % [p.hp, p.max_hp])
+	lines.append("Maná: %d / %d" % [p.mana, p.max_mana])
+	lines.append("Oro: %d" % p.gold)
+	if faction != "":
+		lines.append("Facción: %s" % str(GameConfig.FACTIONS.get(faction, {}).get("name", faction)))
+	lines.append("Criminalidad: %d" % p.criminal_points)
+	return "\n".join(lines)
+
+func _on_stats_pressed() -> void:
+	var gs = get_node_or_null("/root/GameState")
+	stats_label.text = stats_text(gs.player if gs else null, str(gs.player_faction) if gs and gs.is_online else "")
+	menu_container.visible = false
+	stats_container.visible = true
 
 ## Pantalla de Facción: mismas facciones que el servidor y la web (GameConfig.FACTIONS)
 func _create_faction_ui(parent: Control) -> void:
@@ -298,6 +394,8 @@ func _show_main_options() -> void:
 		options_container.visible = false
 	if faction_container:
 		faction_container.visible = false
+	if stats_container:
+		stats_container.visible = false
 	menu_container.visible = true
 
 ## Estilo del web: panel negro con borde dorado (.panel), títulos dorados y botones

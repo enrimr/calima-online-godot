@@ -23,7 +23,13 @@ RUN godot --headless --export-release "Web" build/web/index.html \
 FROM nginx:alpine
 COPY --from=build /app/build/web /usr/share/nginx/html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/16-calima-server.envsh /docker-entrypoint.d/16-calima-server.envsh
+RUN chmod +x /docker-entrypoint.d/16-calima-server.envsh
+# Resolver DNS del contenedor para el proxy hacia el servidor (NGINX_LOCAL_RESOLVERS)
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 ENV PORT=8080
-# URL de la API del servidor, p. ej. https://calima-online-server-production.up.railway.app/api
+# URL de la API del servidor (destino del proxy /api, /health y /socket.io), p. ej. https://calima-online-server-production.up.railway.app/api
 ENV API_URL=""
+# URL del cliente web (para el enlace al Manual del menú), p. ej. https://calima-web.up.railway.app
+ENV WEB_URL=""
 EXPOSE 8080

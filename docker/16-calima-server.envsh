@@ -1,0 +1,16 @@
+#!/bin/sh
+# Deriva el origen del servidor (https://host[:puerto]) de API_URL para el proxy de nginx.
+# Sin API_URL se usa el servidor de producción.
+url="${API_URL:-https://calima-online-server-production.up.railway.app/api}"
+case "$url" in
+  http://*|https://*) ;;
+  *) url="https://$url" ;;
+esac
+scheme="${url%%://*}"
+rest="${url#*://}"
+hostport="${rest%%/*}"
+export SERVER_ORIGIN="$scheme://$hostport"
+export SERVER_HOST="$hostport"
+export SERVER_NAME="${hostport%%:*}"
+export WEB_URL="${WEB_URL:-}"
+echo "calima: proxy /api, /health y /socket.io -> $SERVER_ORIGIN"
