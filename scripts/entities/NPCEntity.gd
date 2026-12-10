@@ -26,6 +26,30 @@ var _flash := 0.0
 var look: String = ""  # aspecto: rol de ciudad o tipo de enemigo (ver resolve_look)
 var heading: int = 0  # 0 Sur, 1 Norte, 2 Este, 3 Oeste (como Player.heading)
 
+# --- Animación procedimental (paridad con js/graphics/renderers/EnemyAnimator.js) ---
+const MOVE_DURATION := 0.28    # s para cruzar una casilla
+const HIT_DURATION := 0.26     # s de destello/retroceso
+const ATTACK_DURATION := 0.32  # s de embestida
+const TELEPORT_DISTANCE := 2.5 # más casillas que esto = aparece directamente
+## Estilo de movimiento por aspecto del monstruo (el resto camina)
+const MOTION_BY_LOOK := {
+	"bat": "hover", "elemental": "hover", "dragon": "hover",
+	"slime": "blob", "spider": "scuttle",
+	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop",
+}
+var _move_from := Vector2.ZERO  # en casillas
+var _move_to := Vector2.ZERO
+var _move_t := 1.0              # progreso 0..1 del paso actual
+var _steps := 0
+var _hit_t := 1.0               # progreso 0..1 del golpe recibido
+var _attack_t := 1.0            # progreso 0..1 de la embestida
+var _attack_dir := Vector2.ZERO
+var _anim_time := 0.0
+var _phase := 0.0               # desfase para que no respiren todos a la vez
+## Pose del frame: offset (px), rotación, escala, sombra y destello 0..1
+var pose := {"offset": Vector2.ZERO, "rotation": 0.0, "scale": Vector2.ONE, "shadow": 1.0, "flash": 0.0, "moving": false}
+var _pose_xf := Transform2D.IDENTITY
+
 const TOWN_COLORS := {
 	"banker": "d4af37", "blacksmith": "7a4a2a", "merchant": "2f7d4a", "alchemist": "7b3fa0",
 	"trainer": "b0502a", "priest": "f2f2e6", "guard": "4a5f8a", "guide": "3f8fd6",
@@ -98,22 +122,46 @@ static func _color_for_name(n: String, is_hostile: bool) -> Color:
 func set_grid(x: int, y: int) -> void:
 	grid_x = x
 	grid_y = y
-	position = Vector2(x, y) * GameConfig.TILE_SIZE
+	_move_from = Vector2(x, y)
+	_move_to = _move_from
+	_move_t = 1.0
+	position = _move_to * GameConfig.TILE_SIZE
 
 func move_to(x: int, y: int) -> void:
+	if x == grid_x and y == grid_y:
+		return
 	face_towards(x, y)
 	grid_x = x
 	grid_y = y
-	var tw := create_tween()
-	tw.tween_property(self, "position", Vector2(x, y) * GameConfig.TILE_SIZE, 0.25)
+	var cur := position / float(GameConfig.TILE_SIZE)
+	var dest := Vector2(x, y)
+	if cur.distance_to(dest) > TELEPORT_DISTANCE:
+		set_grid(x, y)  # reaparece lejos: sin deslizarse
+		return
+	_move_from = cur
+	_move_to = dest
+	_move_t = 0.0
+	_steps += 1
 
 func set_hp(value: int, new_max: int = -1) -> void:
 	if new_max > 0:
 		max_hp = new_max
 	if value < hp:
-		_flash = 0.25
+		_flash = HIT_DURATION
+		_hit_t = 0.0
 	hp = clampi(value, 0, max_hp)
 	queue_redraw()
+
+## El NPC ataca a la casilla (x, y): se echa atrás y se lanza hacia ella
+func play_attack(x: int, y: int) -> void:
+	if _attack_t < 1.0:
+		return  # ya está embistiendo
+	var d := Vector2(x - grid_x, y - grid_y)
+	if d == Vector2.ZERO:
+		return
+	_attack_dir = d.normalized()
+	_attack_t = 0.0
+	face_towards(x, y)
 
 func die() -> void:
 	is_alive = false
@@ -122,11 +170,100 @@ func die() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, 0.8)
 
+static func motion_style(lk: String) -> String:
+	return MOTION_BY_LOOK.get(lk, "walk")
+
+static func _ease_in_out(t: float) -> float:
+	return 2.0 * t * t if t < 0.5 else 1.0 - pow(-2.0 * t + 2.0, 2.0) / 2.0
+
+func _ready() -> void:
+	_phase = float(hash(id if id != "" else str(get_instance_id())) % 1000) / 1000.0 * TAU
+
 func _process(delta: float) -> void:
+	_anim_time += delta
+	if _move_t < 1.0:
+		_move_t = minf(1.0, _move_t + delta / MOVE_DURATION)
+		position = _move_from.lerp(_move_to, _ease_in_out(_move_t)) * GameConfig.TILE_SIZE
+	if _hit_t < 1.0:
+		_hit_t = minf(1.0, _hit_t + delta / HIT_DURATION)
+	if _attack_t < 1.0:
+		_attack_t = minf(1.0, _attack_t + delta / ATTACK_DURATION)
 	if _flash > 0.0:
 		_flash -= delta
-		# Destello rojo al recibir daño (sin tocar modulate, que usa la animación de muerte)
-		self_modulate = Color(1, 0.45, 0.45) if _flash > 0.0 else Color.WHITE
+		# Destello rojo que se apaga (sin tocar modulate, que usa la animación de muerte)
+		self_modulate = Color.WHITE.lerp(Color(1, 0.45, 0.45), clampf(_flash / HIT_DURATION, 0.0, 1.0))
+	if is_alive and is_visible_in_tree():
+		update_pose()
+		queue_redraw()
+
+## Calcula la pose del frame (respiración, paso según el estilo, embestida y golpe)
+func update_pose() -> void:
+	var lk := look if look != "" else resolve_look(kind, npc_type, display_name, hostile)
+	var style := motion_style(lk)
+	var t := _anim_time
+	var off := Vector2.ZERO
+	var rot := 0.0
+	var sc := Vector2.ONE
+	var shadow := 1.0
+	var facing := -1.0 if heading == 3 else 1.0
+	# Reposo: respiración / flotación
+	var breath := sin(t * TAU / 1.7 + _phase)
+	match style:
+		"hover":
+			off.y = -4.0 + sin(t * TAU / 0.9 + _phase) * 2.5
+			sc.x = 1.0 + sin(t * TAU / 0.25 + _phase) * 0.06  # aleteo
+			shadow = 0.7
+		"blob":
+			sc = Vector2(1.0 - breath * 0.05, 1.0 + breath * 0.06)
+		_:
+			sc = Vector2(1.0 - breath * 0.012, 1.0 + breath * 0.025)
+	# Paso entre casillas
+	var moving := _move_t < 1.0
+	if moving:
+		var p := _move_t
+		var arc := sin(p * PI)
+		var step_sign := 1.0 if _steps % 2 else -1.0
+		match style:
+			"walk":
+				off.y -= arc * 3.0
+				rot = step_sign * arc * 0.09
+			"gallop":
+				off.y -= arc * 4.0
+				rot = -facing * sin(p * TAU) * 0.1
+				sc *= Vector2(1.0 + arc * 0.06, 1.0 - arc * 0.04)
+			"scuttle":
+				off.y -= absf(sin(p * PI * 4.0)) * 1.5
+				off.x += sin(p * PI * 8.0) * 0.8
+			"blob":  # se aplasta, salta y aterriza estirado
+				var squash := sin(p * TAU)
+				off.y -= arc * 6.0
+				sc *= Vector2(1.0 - squash * 0.12, 1.0 + squash * 0.15)
+			"hover":
+				rot = facing * arc * 0.12
+		if style != "hover":
+			shadow = 1.0 - arc * 0.15
+	# Embestida al atacar: se echa atrás un poco y luego se lanza
+	if _attack_t < 1.0:
+		var ap := _attack_t
+		var lunge := -sin(ap / 0.3 * PI / 2.0) * 0.35 if ap < 0.3 else sin((ap - 0.3) / 0.7 * PI)
+		off += _attack_dir * lunge * 8.0
+		rot += _attack_dir.x * lunge * 0.12
+	# Golpe recibido: temblor y aplastamiento
+	var flash := 0.0
+	if _hit_t < 1.0:
+		var k := 1.0 - _hit_t
+		flash = k
+		off.x += sin(_hit_t * PI * 6.0) * 2.5 * k
+		sc *= Vector2(1.0 + 0.06 * k, 1.0 - 0.08 * k)
+	pose = {"offset": off, "rotation": rot, "scale": sc, "shadow": shadow, "flash": flash, "moving": moving}
+	# Pivote en los pies para que respire/se aplaste desde el suelo
+	var ts := float(GameConfig.TILE_SIZE)
+	var pivot := Vector2(ts * 0.5, ts - 2.0)
+	_pose_xf = Transform2D(rot, sc, 0.0, pivot + off) * Transform2D(0.0, -pivot)
+
+## draw_set_transform compuesto con la pose del frame
+func _set_body_transform(pos: Vector2 = Vector2.ZERO, rot: float = 0.0, sc: Vector2 = Vector2.ONE) -> void:
+	draw_set_transform_matrix(_pose_xf * Transform2D(rot, sc, 0.0, pos))
 
 ## Aspecto según quién es: cada oficio de ciudad lleva su ropa y herramienta
 ## (casco y lanza el guardia, mandil y martillo el herrero...) y cada enemigo
@@ -134,8 +271,11 @@ func _process(delta: float) -> void:
 ## Todo con primitivas de _draw para que siga siendo barato en móvil.
 func _draw() -> void:
 	var ts := float(GameConfig.TILE_SIZE)
-	# Sombra en el suelo
-	draw_rect(Rect2(Vector2(4, ts - 6), Vector2(ts - 8, 4)), Color(0, 0, 0, 0.3))
+	# Sombra en el suelo (se queda abajo y se encoge al saltar/volar)
+	var sw: float = (ts - 8) * float(pose.shadow)
+	var sx: float = ts * 0.5 + pose.offset.x * 0.5 - sw * 0.5
+	draw_rect(Rect2(Vector2(sx, ts - 6), Vector2(sw, 4)), Color(0, 0, 0, 0.3))
+	_set_body_transform()
 	var lk := look
 	if lk == "":
 		lk = resolve_look(kind, npc_type, display_name, hostile)
@@ -235,7 +375,7 @@ func _draw_person(lk: String) -> void:
 	var skin := Color(cols[1])
 	var s: float = PERSON_SCALE.get(lk, 1.0)
 	# Escala anclada a los pies (centro inferior de la casilla)
-	draw_set_transform(Vector2(ts * 0.5 * (1.0 - s), (ts - 2) * (1.0 - s)), 0.0, Vector2(s, s))
+	_set_body_transform(Vector2(ts * 0.5 * (1.0 - s), (ts - 2) * (1.0 - s)), 0.0, Vector2(s, s))
 	# Capas detrás del cuerpo
 	match lk:
 		"demon":  # alas de murciélago
@@ -386,7 +526,7 @@ func _draw_face_extra(lk: String, hp_: Vector2, hs: Vector2) -> void:
 func _draw_creature(lk: String) -> void:
 	var ts := float(GameConfig.TILE_SIZE)
 	if heading == 3:
-		draw_set_transform(Vector2(ts, 0), 0.0, Vector2(-1, 1))
+		_set_body_transform(Vector2(ts, 0), 0.0, Vector2(-1, 1))
 	var c := body_color
 	var red := Color("ff3030")
 	match lk:
