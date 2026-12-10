@@ -18,7 +18,7 @@ func _initialize() -> void:
 	p.gold = 200
 	p.hp = 50
 	print("Comercio")
-	_check(ItemSystem.shop_items("merchant_general").size() == 4, "el mercader general vende 4 objetos")
+	_check(ItemSystem.shop_items("merchant_general").size() == 5, "el mercader general vende 5 objetos (con el serrucho)")
 	_check(ItemSystem.buy(p, "merchant_general", "POTION_RED", 3).ok, "comprar 3 pociones rojas")
 	_check(p.gold == 140 and ItemSystem.count(p, "POTION_RED") == 3, "cobra 60 de oro y las añade")
 	_check(not ItemSystem.buy(p, "merchant_general", "SWORD", 1).ok, "no vende lo que no tiene")
@@ -99,6 +99,8 @@ func _initialize() -> void:
 	_check(ItemSystem.count(gs.player, "ARROW") == 200 and ItemSystem.count(gs.player, "POTION_RED") == 5,
 		"game_joined carga el inventario del servidor")
 	_check(gs.player.equipment.get("weapon") == "BOW", "y equipa el arma del kit")
+	game.panels.close()
+	game._update_ui()  # con una ventana abierta las barras se ocultan
 	game.quick_bars.refresh()
 	var icons: Array = game.quick_bars.find_children("Icon", "ItemIcon", true, false)
 	_check(icons.size() >= 3, "la barra rápida muestra los objetos del kit")

@@ -39,6 +39,8 @@ static func kind_of(id: String) -> String:
 	if t == "resource":
 		return "ore" if id.ends_with("_ORE") or id == "COAL" else ("wool" if id == "WOOL" else "wood")
 	if t == "tool":
+		if id == "CARPENTER_SAW":
+			return "saw"
 		return "rod" if id.begins_with("FISHING") else ("pickaxe" if id.begins_with("PICKAXE") else "axe")
 	if t == "weapon":
 		return "bow" if id.begins_with("BOW") else "sword"
@@ -78,6 +80,14 @@ func _draw() -> void:
 	var c := tint_of(item_id)
 	var dark := Color("3f2a14")
 	match kind_of(item_id):
+		"saw":
+			# Hoja de hierro dentada + mango de madera (CozyItems 'saw' del web)
+			draw_colored_polygon(PackedVector2Array([p.call(0.12, 0.42), p.call(0.66, 0.3), p.call(0.66, 0.56), p.call(0.12, 0.62)]), Color("cbd5e1"))
+			for i in 5:
+				var x0 := 0.14 + i * 0.1
+				draw_colored_polygon(PackedVector2Array([p.call(x0, 0.62 - i * 0.012), p.call(x0 + 0.05, 0.7 - i * 0.012), p.call(x0 + 0.1, 0.61 - i * 0.012)]), Color("94a3b8"))
+			draw_rect(Rect2(p.call(0.64, 0.26), Vector2(0.24, 0.36) * s), Color("92400e"))
+			draw_rect(Rect2(p.call(0.7, 0.36), Vector2(0.12, 0.14) * s), dark)
 		"potion":
 			draw_circle(p.call(0.5, 0.62), s * 0.25, c)
 			draw_rect(Rect2(p.call(0.42, 0.18), Vector2(0.16, 0.24) * s), Color("e5e7eb"))

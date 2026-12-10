@@ -44,6 +44,12 @@ var criminal_points: int = 0
 var inventory: Array = []  # [{slot, itemId, quantity}] (ver ItemSystem)
 var equipment: Dictionary = {}  # {weapon, shield, helmet, armor} -> itemId
 var spells: Array = []  # [{spellId, slot}]
+## Barca y Carpintería (scripts/systems/Boat.gd)
+var has_boat: bool = false
+var carpentry: int = 1
+var carpentry_exp: int = 0
+var _boat_back: Node2D = null
+var _boat_front: Node2D = null
 
 # Meditación
 var is_meditating: bool = false
@@ -355,7 +361,8 @@ func try_move(dx: int, dy: int) -> bool:
 		return false
 	
 	# Verificar si la posición es válida (el jugador puede cruzar puertas)
-	if not game_state.is_walkable(new_x, new_y, true):
+	# Con barca también se navega por el agua (igual que validateMovement del servidor)
+	if not game_state.is_walkable(new_x, new_y, true) and not (has_boat and Boat.is_water(game_state, new_x, new_y)):
 		return false
 	# Las puertas cerradas se abren al empujarlas
 	if WorldMaps.open_door(game_state.map_layers, new_x, new_y):
@@ -390,6 +397,7 @@ func try_move(dx: int, dy: int) -> bool:
 	var current_tile_type = _get_current_tile_type()
 	if current_tile_type == GameConfig.TileType.WATER:
 		_emit_splash_particles()
+	update_boat()
 	
 	# Animar movimiento con pequeño rebote
 	var target_pos = Vector2(grid_x * GameConfig.TILE_SIZE, grid_y * GameConfig.TILE_SIZE)
@@ -419,6 +427,25 @@ func set_grid_position(x: int, y: int) -> void:
 	grid_y = y
 	position = Vector2(x * GameConfig.TILE_SIZE, y * GameConfig.TILE_SIZE)
 	is_moving = false
+	update_boat()
+
+## En el agua se dibuja dentro de la barca (como RendererCore.js del web)
+func update_boat() -> void:
+	if not is_inside_tree():
+		return
+	var gs = get_node_or_null("/root/GameState")
+	var sailing: bool = gs != null and not is_ghost and Boat.is_water(gs, grid_x, grid_y)
+	if sailing and not is_instance_valid(_boat_back):
+		_boat_back = BoatSprite.new()
+		_boat_back.name = "BoatBack"
+		add_child(_boat_back)
+		_boat_front = BoatSprite.new()
+		_boat_front.name = "BoatFront"
+		_boat_front.front = true
+		add_child(_boat_front)
+	if is_instance_valid(_boat_back):
+		_boat_back.visible = sailing
+		_boat_front.visible = sailing
 
 func _emit_walk_particles() -> void:
 	var particles = get_node_or_null("WalkParticles")

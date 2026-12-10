@@ -9,6 +9,8 @@ signal changed
 signal cast_requested(spell_key: String, free: bool)
 ## Tirar un objeto al suelo (lo gestiona GroundItems en Game.gd)
 signal drop_requested(item_id: String, quantity: int)
+## Construir la barca (Game comprueba agua/requisitos y la pide al servidor)
+signal build_boat_requested
 
 const UIScale = preload("res://scripts/ui/UIScale.gd")
 const WebStyle = preload("res://scripts/ui/WebStyle.gd")
@@ -17,6 +19,8 @@ const MAX_HEIGHT_FRACTION := 0.5
 ## Casilla del inventario (cuadrada, como .item-slot del web)
 const INV_SLOT := 52.0
 const WIDTH := 520.0
+## Hueco mínimo (diseño) que debe quedar al lado de la ventana para pegarla a la derecha
+const SIDE_DOCK_MIN_FREE := 200.0
 const TABS := ["inventory", "equipment", "spells"]
 const TAB_NAMES := {"inventory": "Inventario", "equipment": "Equipo", "spells": "Hechizos"}
 const SLOT_NAMES := {"weapon": "Arma", "shield": "Escudo", "helmet": "Casco", "armor": "Armadura"}
@@ -30,6 +34,13 @@ var trade_mode := "buy"
 var trade_qty := 1
 var _panel: PanelContainer = null
 var _f := 1.0
+## Game lo actualiza al moverse: el jugador está junto al agua (muestra «Construir barca»)
+var near_water := false:
+	set(v):
+		if near_water != v:
+			near_water = v
+			if tab == "inventory":
+				refresh()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -74,7 +85,45 @@ func _place() -> void:
 	var w := minf(WIDTH * _f, a.size.x)
 	_panel.custom_minimum_size = Vector2(w, 0)
 	_panel.size = Vector2(w, 0)
-	_panel.position = Vector2(a.position.x + (a.size.x - w) * 0.5, a.position.y)
+	# El jugador está en el centro de la pantalla: si sobra sitio, la ventana va pegada
+	# al borde derecho (como el panel lateral del web) en vez de taparlo en mitad de la pantalla.
+	# Si no (móvil), ocupa todo el ancho de la zona libre.
+	var x := a.position.x + (a.size.x - w) * 0.5
+	if a.size.x - w >= SIDE_DOCK_MIN_FREE * _f:
+		x = a.end.x - w
+	_panel.position = Vector2(x, a.position.y)
+
+## Punto de la pantalla donde debe verse al jugador con la ventana abierta: el centro del
+## mayor hueco que deja la ventana dentro de la zona libre (Game desplaza la cámara para que
+## el inventario/hechizos no salgan encima del personaje en mitad de la pantalla).
+func view_point() -> Vector2:
+	var vp := get_viewport_rect().size
+	if not is_instance_valid(_panel) or clears_center():
+		return vp * 0.5
+	var a := area if area.size != Vector2.ZERO else Rect2(Vector2.ZERO, vp)
+	var r := Rect2(_panel.position, _panel.size)
+	var holes := [
+		Rect2(a.position.x, r.end.y, a.size.x, a.end.y - r.end.y),          # debajo
+		Rect2(a.position.x, a.position.y, a.size.x, r.position.y - a.position.y),  # encima
+		Rect2(a.position.x, a.position.y, r.position.x - a.position.x, a.size.y),  # izquierda
+		Rect2(r.end.x, a.position.y, a.end.x - r.end.x, a.size.y),          # derecha
+	]
+	var best := Rect2()
+	for h in holes:
+		if h.size.x > 0 and h.size.y > 0 and minf(h.size.x, h.size.y) > minf(best.size.x, best.size.y):
+			best = h
+	if best.size == Vector2.ZERO:
+		# Sin hueco en la zona libre: debajo de la ventana aunque quede tras los controles
+		best = Rect2(0, r.end.y, vp.x, maxf(vp.y - r.end.y, 0.0))
+	return best.get_center()
+
+## La ventana no tapa al jugador (centro de la pantalla)
+func clears_center() -> bool:
+	if not is_instance_valid(_panel):
+		return true
+	var c := get_viewport_rect().size * 0.5
+	var r := Rect2(_panel.position, _panel.size)
+	return not r.grow(GameConfig.TILE_SIZE * 0.5).has_point(c)
 
 ## Cierra el comercio si el jugador se aleja del mercader
 func on_player_moved(x: int, y: int) -> void:
@@ -129,7 +178,8 @@ func refresh() -> void:
 		"trade": _build_trade(box)
 	add_child(_panel)
 	_place()
-	get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT)
+	if not get_tree().process_frame.is_connected(_fit):
+		get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT)
 
 ## Ajusta las listas con scroll a su contenido (ya medido) y encoge la ventana
 func _fit() -> void:
@@ -236,6 +286,10 @@ func _build_inventory(box: VBoxContainer) -> void:
 	var center := CenterContainer.new()
 	center.add_child(grid)
 	_scroll(box, center, 400.0, 190.0)
+	if near_water and not player.has_boat:
+		var boat_b := _button("⛵ Construir barca (%d madera)" % Boat.BOAT_WOOD_COST, func(): build_boat_requested.emit())
+		boat_b.name = "BuildBoat"
+		box.add_child(boat_b)
 	var e := ItemSystem.entry_at(player, selected_slot)
 	if e.is_empty():
 		var hint := Label.new()

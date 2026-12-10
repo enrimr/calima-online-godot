@@ -60,6 +60,10 @@ func height() -> float:
 	var rows := 2 if has_spells() else 1
 	return rows * (SLOT + 2.0 * PAD) * _f + (rows - 1) * GAP * _f
 
+## Ocultas mientras está abierta la ventana de Inventario/Hechizos (muestra lo mismo y
+## en horizontal no hay sitio para ambas: se solapaban)
+var suppressed := false
+
 ## Coloca las barras pegadas al borde inferior de `r`
 func place(r: Rect2, f: float) -> void:
 	area = r
@@ -69,7 +73,7 @@ func place(r: Rect2, f: float) -> void:
 
 ## Reconstruye solo si cambió inventario, equipo, hechizos, selección o página
 func refresh() -> void:
-	if not player:
+	if not player or suppressed:
 		visible = false
 		return
 	visible = true

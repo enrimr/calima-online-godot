@@ -213,6 +213,7 @@ func _on_player_moved(x: int, y: int) -> void:
 			_sfx("pickup")
 	if panels:
 		panels.on_player_moved(x, y)
+		panels.near_water = Boat.near_water(game_state, x, y)
 	var portal := WorldMaps.get_portal_at(game_state.map_layers, x, y)
 	if not portal.is_empty():
 		# Diferido: primero se sincroniza el paso al portal en el mapa actual
@@ -271,6 +272,7 @@ func _setup_ui() -> void:
 	panels.drop_requested.connect(func(id, qty):
 		var res: Dictionary = ground_items.drop(game_state.player, id, qty)
 		_system_message(str(res.message), "info" if res.ok else "warning"))
+	panels.build_boat_requested.connect(_build_boat)
 	npc_controller.trade_requested.connect(func(npc): panels.open_trade(npc))
 	# Barras fijas de inventario y hechizos (barra inferior del web)
 	quick_bars = QuickBarsScript.new()
@@ -423,6 +425,11 @@ func _process(_delta: float) -> void:
 	# Actualizar cámara para seguir al jugador
 	if game_state and game_state.player:
 		camera.position = game_state.player.position
+		# Con inventario/hechizos abiertos, el jugador se ve en el hueco libre y no debajo de la ventana
+		var target := Vector2.ZERO
+		if panels and panels.is_open():
+			target = (get_viewport().get_visible_rect().size * 0.5 - panels.view_point()) / camera.zoom
+		camera.offset = target
 		
 		# Actualizar UI
 		_update_ui()
@@ -448,6 +455,13 @@ func _update_ui() -> void:
 			or (chat_box != null and chat_box.mobile_mode and chat_box.visible) \
 			or (dialog != null and is_instance_valid(dialog) and dialog.visible)
 	if quick_bars:
+		var hide_bars: bool = panels != null and panels.is_open()
+		if quick_bars.suppressed != hide_bars:
+			quick_bars.suppressed = hide_bars
+			quick_bars.refresh()
+			_layout_ui()
+			if hide_bars:
+				panels.refresh()  # vuelve a medir la ventana con la zona libre ya ampliada
 		if quick_bars.player != player:
 			quick_bars.player = player
 			_layout_ui()
@@ -498,6 +512,8 @@ func _setup_multiplayer() -> void:
 	if socket_client:
 		socket_client.on("player_attack_result", _on_player_attack_result)
 		socket_client.on("player_attacked", _on_player_attacked)
+		socket_client.on("boat_built", _on_boat_built)
+		socket_client.on("boat_build_failed", func(data): _system_message(Boat.failure_message(data if data is Dictionary else {}), "warning"))
 	print("🌐 Multijugador inicializado")
 
 ## Al entrar online: sincronizar mapas con el servidor (maestro) y cargar el mapa guardado
@@ -881,6 +897,35 @@ func _on_player_attacked(data: Dictionary) -> void:
 	_system_message("%s te ha golpeado por %d de daño." % [who, int(data.get("damage", 0))], "combat")
 	if game_state.player and data.has("newHp"):
 		game_state.player.hp = int(data.newHp)
+
+## ⛵ Construir la barca: serrucho + Carpintería 10 + madera, junto al agua (online la valida el servidor)
+func _build_boat() -> void:
+	var p = game_state.player if game_state else null
+	if not p:
+		return
+	var chk := Boat.check_build(p, Boat.near_water(game_state, p.grid_x, p.grid_y))
+	if not chk.ok:
+		_system_message(chk.message, "warning")
+		return
+	var socket_client = get_node_or_null("/root/SocketClient")
+	if game_state.is_online and socket_client:
+		socket_client.emit_message("build_boat", {"inventory": p.inventory.duplicate(true), "carpentry": Boat.carpentry_level(p)})
+		_system_message("🔨 Construyendo la barca...", "info")
+		return
+	Boat.build_local(p)
+	_on_boat_built({"hasBoat": true, "alreadyHad": true})
+	_mark_dirty()
+
+func _on_boat_built(data) -> void:
+	var p = game_state.player if game_state else null
+	if not p:
+		return
+	if not p.has_boat and data is Dictionary and not data.get("alreadyHad", false):
+		ItemSystem.remove_item(p, "WOOD", Boat.BOAT_WOOD_COST)
+	p.has_boat = true
+	_system_message("⛵ ¡Has construido una barca! Entra en el agua para navegar.", "info")
+	if panels:
+		panels.refresh()
 
 func _exit_tree() -> void:
 	var socket_client = get_node_or_null("/root/SocketClient")
