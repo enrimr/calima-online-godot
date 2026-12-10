@@ -1,14 +1,39 @@
+map $http_upgrade $calima_connection {
+    default upgrade;
+    ''      '';
+}
+
 server {
     listen ${PORT};
     root /usr/share/nginx/html;
     index index.html;
 
-    # URL del servidor para el cliente (variable de entorno API_URL del servicio)
+    # El cliente habla con el servidor a través de este mismo dominio (proxy inverso):
+    # así no depende de CORS ni de que el dominio de Godot esté en CORS_ORIGIN del servidor.
+    # SERVER_ORIGIN / SERVER_HOST salen de API_URL (ver docker/16-calima-server.envsh).
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+    set $calima_server ${SERVER_ORIGIN};
+
     location = /config.json {
         default_type application/json;
         add_header Cache-Control "no-store";
         add_header Cross-Origin-Resource-Policy "same-origin";
-        return 200 '{"API_URL":"${API_URL}"}';
+        return 200 '{"API_URL":"/api","WEB_URL":"${WEB_URL}"}';
+    }
+
+    location ~ ^/(api/|health$|socket\.io/) {
+        proxy_pass $calima_server;
+        proxy_http_version 1.1;
+        proxy_set_header Host ${SERVER_HOST};
+        proxy_set_header Origin "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $calima_connection;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_ssl_server_name on;
+        proxy_ssl_name ${SERVER_NAME};
+        proxy_read_timeout 120s;
+        proxy_buffering off;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
     }
 
     location / {

@@ -40,8 +40,13 @@ static func status_text(online: bool, players: int = -1) -> String:
 	return "Servidor online - %d %s" % [players, "jugador conectado" if players == 1 else "jugadores conectados"]
 
 ## Lee la URL de la API configurada en el despliegue web (/config.json servido por nginx).
+## El despliegue devuelve "/api" (proxy en el mismo dominio): se resuelve contra la página.
 ## Devuelve "" si no hay configuración (p. ej. en escritorio o en local).
 static func read_web_api_url() -> String:
+	return parse_api_url(read_web_config("API_URL"))
+
+## Lee una clave de texto de /config.json (solo en la versión web); URLs relativas → absolutas.
+static func read_web_config(key: String) -> String:
 	if not OS.has_feature("web"):
 		return ""
 	var js := """
@@ -51,13 +56,14 @@ static func read_web_api_url() -> String:
 				xhr.open('GET', 'config.json', false);
 				xhr.send(null);
 				if (xhr.status !== 200) return '';
-				var cfg = JSON.parse(xhr.responseText);
-				return (cfg && typeof cfg.API_URL === 'string') ? cfg.API_URL : '';
+				var v = JSON.parse(xhr.responseText)[%s];
+				if (typeof v !== 'string' || !v) return '';
+				return v.charAt(0) === '/' ? new URL(v, window.location.href).href : v;
 			} catch (e) { return ''; }
 		})()
-	"""
+	""" % JSON.stringify(key)
 	var value = JavaScriptBridge.eval(js, true)
-	return parse_api_url(str(value) if value != null else "")
+	return str(value) if value != null else ""
 
 ## Valida la URL de configuración: solo http(s); ignora valores vacíos o sin sustituir.
 static func parse_api_url(value: String) -> String:

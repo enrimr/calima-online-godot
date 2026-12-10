@@ -139,6 +139,8 @@ func set_chat_state(open: bool, unread: bool) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if not visible:
+		return  # ocultos desde el menú: no capturan toques
 	if event is InputEventScreenTouch:
 		if not _touch_seen:
 			_touch_seen = true
