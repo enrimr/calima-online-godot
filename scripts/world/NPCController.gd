@@ -63,6 +63,7 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"npc_reward": _on_npc_reward,
 			"npc_loot_dropped": _on_npc_loot,
 			"npc_attacked_player": _on_npc_attacked_player,
+			"npc_combat_action": _on_npc_combat_action,
 			"attack_npc_result": _on_attack_npc_result,
 			"npc_status_changed": _on_npc_status_changed,
 			"player_status_changed": _on_player_status_changed,
@@ -184,6 +185,7 @@ func _guard_think(g, player, now: int) -> void:
 	if chase and dist == 1:
 		if now >= g.next_attack_ms:
 			g.next_attack_ms = now + GUARD_ATTACK_MS
+			g.play_attack(player.grid_x, player.grid_y)
 			var dmg := rng.randi_range(GUARD_DAMAGE[0], GUARD_DAMAGE[1])
 			message.emit("%s te ataca por criminal y te causa %d de daño!" % [g.display_name, dmg], "combat")
 			player.take_damage(dmg, g.display_name)
@@ -246,6 +248,7 @@ func _think(e, player, now: int) -> void:
 	if target_ok and dist == 1:
 		if now >= e.next_attack_ms:
 			e.next_attack_ms = now + int(e.stats.attack)
+			e.play_attack(player.grid_x, player.grid_y)
 			var dmg := rng.randi_range(int(e.stats.dmg[0]), int(e.stats.dmg[1]))
 			message.emit("%s te ataca y te causa %d de daño!" % [e.display_name, dmg], "combat")
 			player.take_damage(dmg, e.display_name)
@@ -704,10 +707,23 @@ func _on_npc_attacked_player(data: Dictionary) -> void:
 	var dmg := int(data.get("damage", 0))
 	message.emit("%s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
 	var player = game_state.player
+	var attacker = server_npc(str(data.get("instanceId", "")))
+	if is_instance_valid(attacker) and player:
+		attacker.play_attack(player.grid_x, player.grid_y)
 	if player and player.is_alive:
 		player.hp = maxi(0, player.hp - dmg)
 		player.hp_changed.emit(player.hp, player.max_hp)
 		_check_online_death(str(data.get("npcName", "NPC")))
+
+## Otro jugador del mapa recibe un ataque: el NPC embiste hacia él
+func _on_npc_combat_action(data: Dictionary) -> void:
+	var sid := str(data.get("targetSocketId", ""))
+	if sid == "" or (socket_client and socket_client.is_my_socket_id(sid)):
+		return  # el propio jugador ya lo anima con npc_attacked_player
+	var attacker = server_npc(str(data.get("instanceId", "")))
+	var target = game_state.online_players.get(sid)
+	if is_instance_valid(attacker) and is_instance_valid(target):
+		attacker.play_attack(int(target.grid_x), int(target.grid_y))
 
 func _on_npc_status_changed(data: Dictionary) -> void:
 	var npc = server_npc(str(data.get("instanceId", "")))
