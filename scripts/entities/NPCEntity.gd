@@ -343,7 +343,7 @@ const ROLE_BY_NAME := {
 	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
 	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
 }
-const CREATURE_LOOKS := ["wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "elemental", "cave_golem", "skeleton", "monster"]
+const CREATURE_LOOKS := ["wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "elemental", "cave_golem", "skeleton", "monster"]
 
 ## Ropa y piel por rol/raza: [túnica, piel]
 const PERSON_COLORS := {
@@ -586,8 +586,18 @@ func _draw_creature(lk: String) -> void:
 			_r(9, 14, 4, 3, shine); _r(8, 17, 2, 3, shine)
 			_r(18, 17, 3, 4, Color.BLACK); _r(23, 17, 3, 4, Color.BLACK)
 			_r(18, 17, 1, 1, Color.WHITE); _r(23, 17, 1, 1, Color.WHITE)
-		"dragon":
-			c = Color("b0302a")
+		"lion":
+			c = Color("c8902e")
+			_poly([Vector2(4, 16), Vector2(-4, 10), Vector2(-3, 13), Vector2(3, 18)], c.darkened(0.2))  # cola
+			_r(4, 14, 20, 10, c)  # cuerpo
+			for lx in [5, 10, 17, 21]:
+				_r(lx, 24, 3, 6, c.darkened(0.2))
+			_r(18, 4, 14, 14, Color("7a3f12"))  # melena
+			_r(22, 8, 8, 8, c)  # cara
+			_r(24, 10, 2, 2, Color.BLACK); _r(28, 10, 2, 2, Color.BLACK)
+			_r(25, 14, 4, 2, Color("3a2010")); _r(25, 16, 1, 2, Color.WHITE); _r(28, 16, 1, 2, Color.WHITE)
+		"dragon", "great_dragon":
+			c = Color("b0302a") if lk == "dragon" else Color("6a1414")
 			_poly([Vector2(8, 14), Vector2(-6, 18), Vector2(-8, 12), Vector2(-4, 16)], c.darkened(0.2))  # cola
 			_poly([Vector2(10, 12), Vector2(4, -8), Vector2(14, -2), Vector2(22, -10), Vector2(20, 12)], Color("7a1a18"))  # ala
 			_r(4, 12, 22, 12, c); _r(6, 20, 18, 4, Color("e0a040"))  # vientre
