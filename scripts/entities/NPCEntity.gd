@@ -35,7 +35,7 @@ const TELEPORT_DISTANCE := 2.5 # más casillas que esto = aparece directamente
 const MOTION_BY_LOOK := {
 	"bat": "hover", "elemental": "hover", "dragon": "hover",
 	"slime": "blob", "spider": "scuttle",
-	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop",
+	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop", "monoloco": "gallop",
 }
 var _move_from := Vector2.ZERO  # en casillas
 var _move_to := Vector2.ZERO
@@ -343,7 +343,7 @@ const ROLE_BY_NAME := {
 	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
 	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
 }
-const CREATURE_LOOKS := ["wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "elemental", "cave_golem", "skeleton", "monster"]
+const CREATURE_LOOKS := ["wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "monster"]
 
 ## Ropa y piel por rol/raza: [túnica, piel]
 const PERSON_COLORS := {
@@ -586,6 +586,26 @@ func _draw_creature(lk: String) -> void:
 			_r(9, 14, 4, 3, shine); _r(8, 17, 2, 3, shine)
 			_r(18, 17, 3, 4, Color.BLACK); _r(23, 17, 3, 4, Color.BLACK)
 			_r(18, 17, 1, 1, Color.WHITE); _r(23, 17, 1, 1, Color.WHITE)
+		"monoloco":
+			# Mono verde menta de brazos en aro (agarra sus pies) y cara blanca sonriente
+			c = Color("7fb3a3")
+			var mdk := c.darkened(0.2)
+			var face := Color("efe9d6")
+			for seg in [[12, 13, 6, 15], [6, 15, 5, 23], [5, 23, 11, 27], [20, 13, 26, 15], [26, 15, 27, 23], [27, 23, 21, 27]]:
+				draw_line(Vector2(seg[0], seg[1]), Vector2(seg[2], seg[3]), c, 3.5)
+			for j in [Vector2(6, 15), Vector2(5, 23), Vector2(26, 15), Vector2(27, 23)]:
+				draw_circle(j, 1.75, c)
+			_poly([Vector2(12, 12), Vector2(20, 12), Vector2(19, 24), Vector2(13, 24)], c)
+			_r(13, 23, 2.5, 6, mdk); _r(16.5, 23, 2.5, 6, mdk)
+			_r(11.5, 28, 4, 2.5, mdk); _r(16.5, 28, 4, 2.5, mdk)
+			_r(9.5, 26, 4, 2, c.darkened(0.1)); _r(18.5, 26, 4, 2, c.darkened(0.1))
+			draw_circle(Vector2(10.8, 7.5), 1.8, mdk); draw_circle(Vector2(21.2, 7.5), 1.8, mdk)
+			draw_circle(Vector2(16, 6.5), 5.2, c)
+			draw_circle(Vector2(16, 7.6), 4.3, face); _r(12, 6.5, 8, 2, face)
+			_r(13.2, 5, 2, 2.4, Color.BLACK); _r(17.2, 4.6, 2.4, 2.8, Color.BLACK)
+			_r(13.5, 5.3, 0.8, 0.8, Color.WHITE); _r(17.6, 4.9, 0.9, 0.9, Color.WHITE)
+			draw_line(Vector2(15.2, 8.4), Vector2(16, 9), Color.BLACK, 0.7); draw_line(Vector2(16, 9), Vector2(16.8, 8.4), Color.BLACK, 0.7)
+			draw_arc(Vector2(16, 9.4), 2.2, 0.15 * PI, 0.85 * PI, 12, Color.BLACK, 0.9)
 		"lion":
 			c = Color("c8902e")
 			_poly([Vector2(4, 16), Vector2(-4, 10), Vector2(-3, 13), Vector2(3, 18)], c.darkened(0.2))  # cola
