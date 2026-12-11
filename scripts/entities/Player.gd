@@ -46,6 +46,8 @@ var equipment: Dictionary = {}  # {weapon, shield, helmet, armor} -> itemId
 var spells: Array = []  # [{spellId, slot}]
 ## Barca y Carpintería (scripts/systems/Boat.gd)
 var has_boat: bool = false
+## Embarcación en la que va montado ("" = a pie). Se monta equipándola al borde del agua.
+var boat_equipped: String = ""
 var carpentry: int = 1
 var carpentry_exp: int = 0
 var _boat_back: Node2D = null
@@ -361,8 +363,8 @@ func try_move(dx: int, dy: int) -> bool:
 		return false
 	
 	# Verificar si la posición es válida (el jugador puede cruzar puertas)
-	# Con barca también se navega por el agua (igual que validateMovement del servidor)
-	if not game_state.is_walkable(new_x, new_y, true) and not (has_boat and Boat.is_water(game_state, new_x, new_y)):
+	# Montado en la barca solo se navega por el agua; a pie, solo tierra (Boat.can_enter)
+	if not Boat.can_enter(self, game_state, new_x, new_y, game_state.is_walkable(new_x, new_y, true)):
 		return false
 	# Las puertas cerradas se abren al empujarlas
 	if WorldMaps.open_door(game_state.map_layers, new_x, new_y):

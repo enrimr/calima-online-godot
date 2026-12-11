@@ -240,6 +240,9 @@ static func use_item(player, id: String) -> Dictionary:
 		return {"ok": true, "message": "¡Has aprendido el hechizo %s!" % spell_name(key)}
 	if str(it.get("use", "")) == "carpentry":
 		return Boat.carve(player)
+	if str(it.get("slot", "")) == "boat":
+		var loop = Engine.get_main_loop()
+		return Boat.toggle_board(player, loop.root.get_node_or_null("GameState") if loop else null, id)
 	if is_equippable(id):
 		return {"ok": true, "message": toggle_equip(player, id)}
 	if type != "consumable":
