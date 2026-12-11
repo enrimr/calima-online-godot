@@ -695,13 +695,24 @@ func _on_npc_reward(data: Dictionary) -> void:
 		text += " (¡Golpe final!)"
 	message.emit(text, "info")
 
+## Botín del monstruo que has rematado (el servidor lo manda solo a ti): directo al inventario
 func _on_npc_loot(data: Dictionary) -> void:
-	var names: Array = []
+	var player = game_state.player if game_state else null
+	var got: Array = []
+	var lost: Array = []
 	for it in _arr(data.get("items")):
-		if it is Dictionary:
-			names.append("%sx Item#%s" % [str(it.get("amount", 1)), str(it.get("itemId", "?"))])
-	if not names.is_empty():
-		message.emit("Items dropeados: " + ", ".join(names), "info")
+		if not (it is Dictionary):
+			continue
+		var id := str(it.get("itemId", "?"))
+		var qty := int(it.get("amount", 1))
+		if player and ItemSystem.add_item(player, id, qty):
+			got.append(ItemSystem.label(id, qty))
+		else:
+			lost.append(ItemSystem.label(id, qty))
+	if not got.is_empty():
+		message.emit("Botín de %s: %s" % [str(data.get("npcName", "el monstruo")), ", ".join(got)], "info")
+	if not lost.is_empty():
+		message.emit("No te cabe en el inventario: " + ", ".join(lost), "warning")
 
 func _on_npc_attacked_player(data: Dictionary) -> void:
 	var dmg := int(data.get("damage", 0))
