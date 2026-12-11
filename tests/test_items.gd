@@ -104,5 +104,28 @@ func _initialize() -> void:
 	game.quick_bars.refresh()
 	var icons: Array = game.quick_bars.find_children("Icon", "ItemIcon", true, false)
 	_check(icons.size() >= 3, "la barra rápida muestra los objetos del kit")
+	print("Montones e inventario de 30")
+	var pq = load("res://scripts/entities/Player.gd").new()
+	_check(ItemSystem.MAX_SLOTS == 30, "el inventario tiene 30 huecos")
+	ItemSystem.add_item(pq, "SWORD", 1)
+	ItemSystem.add_item(pq, "SWORD", 1)
+	_check(pq.inventory.size() == 1 and int(pq.inventory[0].quantity) == 2, "dos espadas ocupan un solo hueco con 2 unidades")
+	ItemSystem.load_from(pq, {"inventory": [{"slot": 1, "itemId": "SWORD", "quantity": 1}, {"slot": 2, "itemId": "SWORD", "quantity": 1}]})
+	_check(pq.inventory.size() == 1 and ItemSystem.count(pq, "SWORD") == 2, "las partidas antiguas con espadas repetidas se agrupan")
+	gs.player.inventory = [{"slot": 1, "itemId": "POTION_RED", "quantity": 5}]
+	game.panels.open("inventory")
+	game.panels.selected_slot = 1
+	game.panels.refresh()
+	var drop_btn = game.panels.find_child("Drop", true, false)
+	drop_btn.pressed.emit()
+	var spin = game.panels.find_child("DropQty", true, false)
+	_check(spin != null and int(spin.max_value) == 5, "al tirar un montón pregunta cuántas unidades")
+	var dropped := []
+	game.panels.drop_requested.connect(func(id, n): dropped.append([id, n]))
+	spin.value = 2
+	game.panels.find_child("DropConfirm", true, false).pressed.emit()
+	_check(dropped.size() >= 1 and dropped[-1] == ["POTION_RED", 2], "tira solo las unidades elegidas")
+	game.panels.close()
+
 	print("FALLOS: %d" % failures)
 	quit(1 if failures else 0)
