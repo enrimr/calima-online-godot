@@ -426,6 +426,16 @@
    "type": "tool",
    "use": "carpentry",
    "description": "Herramienta para construir. Úsala con madera para entrenar Carpintería (la barca pide nivel 10)"
+  },
+  "BOAT": {
+   "name": "Barca",
+   "icon": "⛵",
+   "stackable": false,
+   "maxStack": 1,
+   "sprite": "boat",
+   "type": "tool",
+   "slot": "boat",
+   "description": "Barca de madera. Equípala y camina hacia el agua para navegar"
   }
  },
  "spells": {
