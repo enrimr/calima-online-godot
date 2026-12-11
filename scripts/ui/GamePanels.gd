@@ -310,7 +310,9 @@ func _build_inventory(box: VBoxContainer) -> void:
 	var actions := HBoxContainer.new()
 	actions.name = "Actions"
 	var use_text := "Usar"
-	if ItemSystem.is_equippable(id):
+	if str(it.get("slot", "")) == "boat":
+		use_text = "Bajarse" if str(player.boat_equipped) == id else "Equipar"
+	elif ItemSystem.is_equippable(id):
 		use_text = "Quitar" if ItemSystem.is_equipped(player, id) else "Equipar"
 	elif str(it.get("type", "")) == "spell":
 		use_text = "Aprender"

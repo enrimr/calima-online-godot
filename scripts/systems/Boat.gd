@@ -110,3 +110,79 @@ static func carve(player) -> Dictionary:
 			msg += " Ya puedes construir una barca junto al agua."
 		return {"ok": true, "level_up": true, "message": msg}
 	return {"ok": true, "level_up": false, "message": "🪚 Has trabajado %d de madera: +%d flechas. Carpintería %d/%d para la barca." % [CARVE_WOOD_COST, CARVE_ARROWS, player.carpentry, BOAT_MIN_CARPENTRY]}
+
+# ==================== MONTARSE / BAJARSE ====================
+## Como el web (js/systems/Boat.js): equipar la embarcación al borde del agua te monta
+## (pasas a la casilla de agua); montado solo te mueves por el agua, y para volver a
+## tierra la desequipas junto a la orilla.
+
+const NEIGHBORS := [[0, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]
+
+static func is_aboard(player) -> bool:
+	return str(player.boat_equipped) != ""
+
+static func _free(gs, x: int, y: int) -> bool:
+	if gs.has_method("check_enemy_collision") and gs.check_enemy_collision(x, y):
+		return false
+	if gs.has_method("check_npc_collision") and gs.check_npc_collision(x, y):
+		return false
+	return true
+
+static func boarding_tile(gs, x: int, y: int):
+	for d in NEIGHBORS:
+		if is_water(gs, x + d[0], y + d[1]) and _free(gs, x + d[0], y + d[1]):
+			return Vector2i(x + d[0], y + d[1])
+	return null
+
+static func landing_tile(gs, x: int, y: int):
+	for d in NEIGHBORS:
+		var nx: int = x + d[0]
+		var ny: int = y + d[1]
+		if not is_water(gs, nx, ny) and gs.is_walkable(nx, ny, true) and _free(gs, nx, ny):
+			return Vector2i(nx, ny)
+	return null
+
+## ¿Puede pisar (x, y)? Sin embarcación: solo tierra. Montado en el agua: solo agua.
+## Varado en el agua sin montar (p. ej. al cargar): se le monta solo en su barca.
+static func can_enter(player, gs, x: int, y: int, walkable: bool) -> bool:
+	var on_water := is_water(gs, player.grid_x, player.grid_y)
+	if on_water and not is_aboard(player) and player.has_boat:
+		player.boat_equipped = "BOAT"
+	if not is_aboard(player):
+		return walkable
+	if on_water:
+		return is_water(gs, x, y)
+	return walkable or is_water(gs, x, y)
+
+static func _place(player, x: int, y: int) -> void:
+	if player.has_method("set_grid_position"):
+		player.set_grid_position(x, y)
+	else:
+		player.grid_x = x
+		player.grid_y = y
+	if player.has_signal("moved"):
+		player.moved.emit(x, y)
+
+## Equipar/desequipar la embarcación `id`. Devuelve {ok, message, reason?}
+static func toggle_board(player, gs, id: String = "BOAT") -> Dictionary:
+	var name := str(GameData.item(id).get("name", "Barca"))
+	if gs == null:
+		return {"ok": false, "message": "No se puede navegar aquí."}
+	if is_aboard(player):
+		if is_water(gs, player.grid_x, player.grid_y):
+			var land = landing_tile(gs, player.grid_x, player.grid_y)
+			if land == null:
+				return {"ok": false, "reason": "no_shore", "message": "⛵ No hay tierra al lado: acércate a la orilla para bajarte de la %s." % name}
+			player.boat_equipped = ""
+			_place(player, land.x, land.y)
+		else:
+			player.boat_equipped = ""
+		return {"ok": true, "message": "🏖️ Te has bajado de la %s. Equípala al borde del agua para volver a navegar." % name}
+	if not player.has_boat:
+		return {"ok": false, "reason": "not_owner", "message": "⛵ Esta barca no es tuya: constrúyela con el serrucho para poder navegar."}
+	var spot = Vector2i(player.grid_x, player.grid_y) if is_water(gs, player.grid_x, player.grid_y) else boarding_tile(gs, player.grid_x, player.grid_y)
+	if spot == null:
+		return {"ok": false, "reason": "not_at_shore", "message": "⛵ Para montarte en la %s tienes que estar al borde del agua." % name}
+	player.boat_equipped = id
+	_place(player, spot.x, spot.y)
+	return {"ok": true, "message": "⛵ Te has montado en la %s. Para volver a tierra, desequípala junto a la orilla." % name}

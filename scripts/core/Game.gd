@@ -923,7 +923,9 @@ func _on_boat_built(data) -> void:
 	if not p.has_boat and data is Dictionary and not data.get("alreadyHad", false):
 		ItemSystem.remove_item(p, "WOOD", Boat.BOAT_WOOD_COST)
 	p.has_boat = true
-	_system_message("⛵ ¡Has construido una barca! Entra en el agua para navegar.", "info")
+	if ItemSystem.count(p, "BOAT") == 0:
+		ItemSystem.add_item(p, "BOAT", 1)
+	_system_message("⛵ ¡Has construido una barca! Está en tu inventario: equípala al borde del agua para montarte y desequípala junto a la orilla para bajarte.", "info")
 	if panels:
 		panels.refresh()
 
