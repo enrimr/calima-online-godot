@@ -36,7 +36,13 @@ const MOTION_BY_LOOK := {
 	"bat": "hover", "elemental": "hover", "dragon": "hover",
 	"slime": "blob", "spider": "scuttle",
 	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop", "monoloco": "gallop",
+	"horse": "gallop", "sheep": "gallop", "chicken": "scuttle", "worm": "blob", "bird": "fly",
 }
+const FLIGHT_MIN := 0.9          # s de vuelo de un pájaro (más largo cuanto más lejos)
+const FLIGHT_PER_TILE := 0.09
+const FLIGHT_HEIGHT := 48.0      # px de altura máxima del vuelo
+var _fly_t := 1.0                # progreso 0..1 del vuelo
+var _fly_dur := FLIGHT_MIN
 var _move_from := Vector2.ZERO  # en casillas
 var _move_to := Vector2.ZERO
 var _move_t := 1.0              # progreso 0..1 del paso actual
@@ -135,6 +141,14 @@ func move_to(x: int, y: int) -> void:
 	grid_y = y
 	var cur := position / float(GameConfig.TILE_SIZE)
 	var dest := Vector2(x, y)
+	# Pájaros: despegan, cruzan por el aire y aterrizan en el destino
+	if motion_style(look) == "fly" and cur.distance_to(dest) > 1.5:
+		_move_from = cur
+		_move_to = dest
+		_move_t = 1.0
+		_fly_t = 0.0
+		_fly_dur = maxf(FLIGHT_MIN, cur.distance_to(dest) * FLIGHT_PER_TILE)
+		return
 	if cur.distance_to(dest) > TELEPORT_DISTANCE:
 		set_grid(x, y)  # reaparece lejos: sin deslizarse
 		return
@@ -184,6 +198,9 @@ func _process(delta: float) -> void:
 	if _move_t < 1.0:
 		_move_t = minf(1.0, _move_t + delta / MOVE_DURATION)
 		position = _move_from.lerp(_move_to, _ease_in_out(_move_t)) * GameConfig.TILE_SIZE
+	if _fly_t < 1.0:
+		_fly_t = minf(1.0, _fly_t + delta / _fly_dur)
+		position = _move_from.lerp(_move_to, _ease_in_out(_fly_t)) * GameConfig.TILE_SIZE
 	if _hit_t < 1.0:
 		_hit_t = minf(1.0, _hit_t + delta / HIT_DURATION)
 	if _attack_t < 1.0:
@@ -242,6 +259,14 @@ func update_pose() -> void:
 				rot = facing * arc * 0.12
 		if style != "hover":
 			shadow = 1.0 - arc * 0.15
+	# Vuelo de pájaro: arco de altura, aleteo rápido y sombra pequeña
+	if _fly_t < 1.0:
+		var lift := sin(_fly_t * PI)
+		off.y -= lift * FLIGHT_HEIGHT
+		sc.y *= 1.0 + sin(t * 22.0) * 0.25 * minf(1.0, lift * 4.0)
+		rot = -facing * 0.15 * lift
+		shadow = maxf(0.3, 1.0 - lift * 0.7)
+		moving = true
 	# Embestida al atacar: se echa atrás un poco y luego se lanza
 	if _attack_t < 1.0:
 		var ap := _attack_t
@@ -343,7 +368,7 @@ const ROLE_BY_NAME := {
 	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
 	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
 }
-const CREATURE_LOOKS := ["wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "monster"]
+const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "monster"]
 
 ## Ropa y piel por rol/raza: [túnica, piel]
 const PERSON_COLORS := {
@@ -578,6 +603,73 @@ func _draw_creature(lk: String) -> void:
 			_poly([Vector2(12, 11), Vector2(13, 6), Vector2(15, 11)], c); _poly([Vector2(17, 11), Vector2(19, 6), Vector2(20, 11)], c)
 			_r(13, 13, 2, 2, red); _r(17, 13, 2, 2, red)
 			_r(14, 17, 1, 2, Color.WHITE); _r(17, 17, 1, 2, Color.WHITE)
+		# ── Animales no hostiles (mismo dibujo que GodotEnemySprites.js de la web) ──
+		"horse":
+			c = Color("8a5a32")
+			var mane := Color("3a2618")
+			_poly([Vector2(5, 11), Vector2(0, 13), Vector2(1, 22), Vector2(4, 15)], mane)  # cola
+			for lx in [5, 9, 18, 21]:
+				_r(lx, 19, 2.5, 10, c.darkened(0.25)); _r(lx, 28, 2.5, 1.5, Color("2a1a10"))
+			_r(4, 10, 20, 10, c); _r(4, 17, 20, 3, c.darkened(0.2))
+			_poly([Vector2(18, 11), Vector2(21, 3), Vector2(26, 3), Vector2(24, 13)], c)  # cuello
+			_r(22, 2, 6, 6, c); _r(26, 5, 5, 4, c.lightened(0.15))
+			_poly([Vector2(19, 4), Vector2(21, 1), Vector2(23, 2), Vector2(21, 12), Vector2(18, 12)], mane)  # crin
+			_r(23, 0, 2, 3, c.darkened(0.2)); _r(25, 4, 1.5, 1.5, Color.BLACK)
+		"cow":
+			c = Color("f0ece4")
+			var spot := Color("2a2a2a")
+			var pink := Color("e8a0a8")
+			_r(2, 11, 3, 8, c.darkened(0.2))
+			for lx in [4, 8, 17, 21]:
+				_r(lx, 21, 3, 8, c.darkened(0.15))
+			_r(3, 11, 22, 11, c); _r(3, 19, 22, 3, c.darkened(0.12))
+			_r(7, 12, 6, 5, spot); _r(16, 15, 5, 4, spot); _r(4, 17, 3, 3, spot)
+			_r(13, 22, 5, 2, pink)
+			_r(22, 8, 8, 9, c); _r(26, 13, 6, 5, pink)
+			_r(22, 6, 2, 3, Color("e0d8b0")); _r(28, 6, 2, 3, Color("e0d8b0"))
+			_r(20, 9, 3, 2, spot); _r(26, 10, 2, 2, Color.BLACK); _r(29, 15, 1, 1, Color.BLACK)
+		"sheep":
+			c = Color("f2efe6")
+			var dark := Color("3a3030")
+			for lx in [6, 10, 17, 21]:
+				_r(lx, 20, 2, 9, dark)
+			for w in [Vector3(7, 14, 5), Vector3(12, 11, 5), Vector3(18, 11, 5), Vector3(22, 15, 5), Vector3(10, 18, 5), Vector3(17, 18, 5)]:
+				draw_circle(Vector2(w.x, w.y), w.z, c.darkened(0.08))
+			for w in [Vector3(8, 13, 4), Vector3(13, 10, 4), Vector3(18, 10, 4), Vector3(21, 14, 4), Vector3(11, 17, 4), Vector3(17, 17, 4)]:
+				draw_circle(Vector2(w.x, w.y), w.z, c)
+			_r(23, 9, 7, 7, dark); _r(22, 10, 3, 2, dark)
+			draw_circle(Vector2(25, 9), 3, c)
+			_r(26, 12, 2, 1.5, Color.WHITE)
+		"chicken":
+			c = Color("f5f2ea")
+			var leg := Color("e0a020")
+			draw_line(Vector2(13, 24), Vector2(12, 29), leg, 1.2); draw_line(Vector2(17, 24), Vector2(18, 29), leg, 1.2)
+			_r(10, 29, 4, 1, leg); _r(16, 29, 4, 1, leg)
+			_poly([Vector2(9, 19), Vector2(5, 12), Vector2(8, 13), Vector2(7, 9), Vector2(11, 15)], c.darkened(0.1))
+			draw_circle(Vector2(15, 20), 6, c)
+			_poly([Vector2(12, 19), Vector2(18, 19), Vector2(15, 23)], c.darkened(0.12))
+			draw_circle(Vector2(20, 13), 3.5, c)
+			_r(18.5, 8, 3, 3, Color("d02020"))
+			_poly([Vector2(23, 12), Vector2(26, 13.5), Vector2(23, 15)], Color("f0b020"))
+			_r(20, 15.5, 2, 2.5, Color("d02020")); _r(21, 12, 1.5, 1.5, Color.BLACK)
+		"bird":
+			c = Color("8a6a4a")
+			draw_line(Vector2(14, 26), Vector2(13, 29), Color("c08040"), 1.0); draw_line(Vector2(17, 26), Vector2(17, 29), Color("c08040"), 1.0)
+			_poly([Vector2(10, 21), Vector2(4, 19), Vector2(5, 23)], c.darkened(0.3))
+			draw_circle(Vector2(14, 23), 4.5, c)
+			_r(11, 24, 7, 2.5, Color("e8d8c0"))
+			_poly([Vector2(10, 20), Vector2(17, 19), Vector2(14, 25)], c.darkened(0.25))
+			draw_circle(Vector2(19, 19), 3, c)
+			_poly([Vector2(21.5, 18), Vector2(24.5, 19.5), Vector2(21.5, 20.5)], Color("e0a020"))
+			_r(19.5, 18, 1.2, 1.2, Color.BLACK)
+		"worm":
+			c = Color("e08a8a")
+			for s in [Vector2(7, 27), Vector2(10, 25.5), Vector2(13, 26.5), Vector2(16, 27.5), Vector2(19, 26.5), Vector2(22, 25)]:
+				draw_circle(s, 2.6, c)
+			for sx in [9.5, 13, 16.5, 20]:
+				_r(sx, 24.5, 0.8, 4, c.darkened(0.2))
+			draw_circle(Vector2(24.5, 23.5), 2.8, c.lightened(0.1))
+			_r(25, 22.5, 1.2, 1.2, Color.BLACK)
 		"slime":
 			c = Color(0.44, 0.82, 0.42, 0.85)
 			_poly([Vector2(3, 28), Vector2(4, 18), Vector2(9, 11), Vector2(16, 9), Vector2(23, 11), Vector2(28, 18), Vector2(29, 28)], c)

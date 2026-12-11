@@ -26,6 +26,13 @@ const STATS := {
 	"bat": {"hp": 15, "move": 800, "attack": 2000, "dmg": [1, 4], "gold": [3, 8], "exp": 8, "color": "3a2f3f", "name": "Murciélago"},
 	"cave_troll": {"hp": 100, "move": 520, "attack": 1250, "dmg": [12, 20], "gold": [25, 50], "exp": 140, "color": "4c5a48", "name": "Troll de cueva"},
 	"mountain_giant": {"hp": 220, "move": 380, "attack": 950, "dmg": [25, 38], "gold": [80, 150], "exp": 400, "color": "8a7a66", "name": "Gigante"},
+	# Animales no hostiles (los manda el servidor con look; no aparecen offline)
+	"horse": {"hp": 60, "move": 3500, "attack": 2000, "dmg": [1, 3], "gold": [0, 0], "exp": 6, "color": "8a5a32", "name": "Caballo"},
+	"chicken": {"hp": 12, "move": 2200, "attack": 2000, "dmg": [1, 1], "gold": [0, 0], "exp": 1, "color": "f5f2ea", "name": "Gallina"},
+	"bird": {"hp": 8, "move": 2600, "attack": 2000, "dmg": [1, 1], "gold": [0, 0], "exp": 1, "color": "8a6a4a", "name": "Pájaro"},
+	"worm": {"hp": 6, "move": 5000, "attack": 2000, "dmg": [1, 1], "gold": [0, 0], "exp": 1, "color": "e08a8a", "name": "Gusano"},
+	"cow": {"hp": 45, "move": 4500, "attack": 2000, "dmg": [1, 2], "gold": [0, 0], "exp": 4, "color": "f0ece4", "name": "Vaca"},
+	"sheep": {"hp": 30, "move": 4000, "attack": 2000, "dmg": [1, 2], "gold": [0, 0], "exp": 3, "color": "f2efe6", "name": "Oveja"},
 	"demon": {"hp": 80, "move": 550, "attack": 1300, "dmg": [18, 28], "gold": [30, 60], "exp": 150, "color": "8a1c2b", "name": "Demonio"},
 }
 
