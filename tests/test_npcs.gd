@@ -119,6 +119,23 @@ func _initialize() -> void:
 	game.queue_free()
 	await process_frame
 
+	print("Animales")
+	for lk in ["horse", "chicken", "bird", "worm", "cow", "sheep"]:
+		var an := NPCEntity.new()
+		an.setup_synced({"instanceId": "a-" + lk, "name": lk, "look": lk, "behavior": {"hostile": false, "animal": true}, "position": {"x": 3, "y": 3}})
+		_check(an.look == lk and NPCEntity.CREATURE_LOOKS.has(lk), "animal %s con dibujo propio" % lk)
+		an.free()
+	var bird := NPCEntity.new()
+	bird.setup_synced({"instanceId": "b1", "name": "Pájaro", "look": "bird", "position": {"x": 2, "y": 2}})
+	bird.move_to(14, 2)
+	_check(bird._fly_t == 0.0 and bird.position.x < 3 * GameConfig.TILE_SIZE, "el pájaro despega en vez de aparecer de golpe")
+	bird._process(bird._fly_dur * 0.5)
+	bird.update_pose()
+	_check(bird.pose.offset.y < -30.0, "a mitad del vuelo va por el aire")
+	bird._process(bird._fly_dur)
+	_check(bird.position == Vector2(14, 2) * GameConfig.TILE_SIZE, "aterriza en el destino")
+	bird.free()
+
 	print("Apariencias")
 	for t in EnemyTypes.STATS:
 		_check(NPCEntity.resolve_look("enemy", t, "", true) == t, "enemigo %s tiene aspecto propio" % t)
