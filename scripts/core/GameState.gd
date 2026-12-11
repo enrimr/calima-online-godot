@@ -127,6 +127,9 @@ func check_online_player_collision(x: int, y: int) -> bool:
 	
 	for online_player in online_players.values():
 		if is_instance_valid(online_player) and online_player.grid_x == x and online_player.grid_y == y:
+			# Los fantasmas (jugadores o bots muertos) se pueden atravesar
+			if online_player.is_ghost or not online_player.is_alive:
+				continue
 			return true
 	return false
 
