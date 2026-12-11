@@ -73,6 +73,9 @@ func _test_multiplayer() -> void:
 	sc._dispatch("player_moved", {"socketId": "p2", "position": {"x": 6, "y": 5, "map": "newbie_city"}})
 	_check(gs.online_players.p2.grid_x == 6, "player_moved actualiza remoto")
 	_check(gs.check_online_player_collision(6, 5), "colisión con jugador remoto")
+	gs.online_players.p2.is_ghost = true
+	_check(not gs.check_online_player_collision(6, 5), "los fantasmas se pueden atravesar")
+	gs.online_players.p2.is_ghost = false
 	_check(mm.find_socket_id_by_name("bob") == "p2", "buscar socketId por nombre")
 
 	sc._dispatch("player_joined", {"socketId": "p3", "username": "Eva", "position": {"x": 1, "y": 1, "map": "newbie_city"}})
