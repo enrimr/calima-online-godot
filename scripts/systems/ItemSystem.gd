@@ -4,11 +4,13 @@ extends RefCounted
 ## Inventario, equipo, hechizos aprendidos y comercio del jugador local
 ## (lógica portada de js/systems/Inventory.js, EquipmentSystem.js y js/ui/Trading.js).
 ## Formato igual al del modelo Character del servidor para poder guardarlo:
-##   inventory: [{slot: 1..20, itemId, quantity}]
+##   inventory: [{slot: 1..30, itemId, quantity}] (objetos iguales se apilan en un solo hueco)
 ##   equipment: {weapon, shield, helmet, armor} -> itemId o null (el objeto sigue en el inventario)
 ##   spells:    [{spellId, slot}]
 
-const MAX_SLOTS := 20
+const MAX_SLOTS := 30
+## Tope de un montón de objetos no apilables por definición (espadas, escudos...): se agrupan igual
+const DEFAULT_STACK := 9999
 const MAX_SPELLS := 10
 const SELL_RATIO := 0.5
 ## slot de ItemTypes.js -> clave de equipment del servidor
@@ -32,6 +34,12 @@ static func entry_at(player, slot: int) -> Dictionary:
 			return e
 	return {}
 
+static func _first_of(player, id: String) -> Dictionary:
+	for e in player.inventory:
+		if e.itemId == id:
+			return e
+	return {}
+
 static func _free_slot(player) -> int:
 	var used := {}
 	for e in player.inventory:
@@ -46,7 +54,7 @@ static func can_add(player, id: String, qty: int) -> bool:
 	var it := GameData.item(id)
 	if it.is_empty():
 		return false
-	var max_stack: int = int(it.get("maxStack", 1)) if it.get("stackable", false) else 1
+	var max_stack := _max_stack(it)
 	var room := 0
 	for e in player.inventory:
 		if e.itemId == id:
@@ -54,11 +62,15 @@ static func can_add(player, id: String, qty: int) -> bool:
 	var free: int = MAX_SLOTS - player.inventory.size()
 	return room + free * max_stack >= qty
 
+## Unidades máximas por hueco: los objetos iguales siempre comparten hueco
+static func _max_stack(it: Dictionary) -> int:
+	return max(1, int(it.get("maxStack", DEFAULT_STACK))) if it.get("stackable", false) else DEFAULT_STACK
+
 static func add_item(player, id: String, qty: int = 1) -> bool:
 	if not can_add(player, id, qty):
 		return false
 	var it := GameData.item(id)
-	var max_stack: int = int(it.get("maxStack", 1)) if it.get("stackable", false) else 1
+	var max_stack := _max_stack(it)
 	for e in player.inventory:
 		if qty <= 0:
 			break
@@ -105,11 +117,17 @@ static func load_from(player, char_data: Dictionary) -> void:
 		var id := str(e.get("itemId", e.get("type", "")))
 		if GameData.item(id).is_empty():
 			continue
+		var qty: int = max(1, int(e.get("quantity", 1)))
+		# Partidas antiguas: dos huecos con la misma espada -> un solo hueco con 2 unidades
+		var same := _first_of(player, id)
+		if not same.is_empty():
+			same.quantity = int(same.quantity) + qty
+			continue
 		var slot := int(e.get("slot", 0))
 		if slot < 1 or slot > MAX_SLOTS or not entry_at(player, slot).is_empty():
 			slot = _free_slot(player)
 		if slot > 0:
-			player.inventory.append({"slot": slot, "itemId": id, "quantity": max(1, int(e.get("quantity", 1)))})
+			player.inventory.append({"slot": slot, "itemId": id, "quantity": qty})
 	_sort(player)
 	player.equipment = {}
 	var eq = char_data.get("equipment", {})

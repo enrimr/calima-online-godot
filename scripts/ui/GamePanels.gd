@@ -29,6 +29,8 @@ var player = null
 var tab := ""  # "" = cerrado | inventory | equipment | spells | trade
 var area := Rect2()
 var selected_slot := -1
+## Hueco para el que se está preguntando «¿cuántas unidades tiras?» (-1 = ninguno)
+var drop_prompt_slot := -1
 var trade_npc = null
 var trade_mode := "buy"
 var trade_qty := 1
@@ -58,6 +60,7 @@ func toggle(p_tab: String) -> void:
 func open(p_tab: String) -> void:
 	tab = p_tab
 	selected_slot = -1
+	drop_prompt_slot = -1
 	refresh()
 
 func open_trade(npc) -> void:
@@ -279,7 +282,7 @@ func _build_inventory(box: VBoxContainer) -> void:
 			b.add_child(icon)
 			b.move_child(icon, 0)
 			b.tooltip_text = str(it.get("name", e.itemId))
-			b.pressed.connect(func(): selected_slot = s; refresh())
+			b.pressed.connect(func(): selected_slot = s; drop_prompt_slot = -1; refresh())
 		else:
 			b.disabled = true
 		grid.add_child(b)
@@ -314,13 +317,49 @@ func _build_inventory(box: VBoxContainer) -> void:
 	var use_b := _button(use_text, func(): _notify(ItemSystem.use_item(player, id)))
 	use_b.name = "Use"
 	actions.add_child(use_b)
+	var qty_total := int(e.quantity)
 	var drop_b := _button("Tirar", func():
-		selected_slot = -1
-		drop_requested.emit(id, int(e.quantity))
+		# Con más de una unidad, primero se pregunta cuántas
+		if qty_total > 1:
+			drop_prompt_slot = selected_slot
+		else:
+			selected_slot = -1
+			drop_requested.emit(id, 1)
 		refresh())
 	drop_b.name = "Drop"
 	actions.add_child(drop_b)
 	box.add_child(actions)
+	if drop_prompt_slot == selected_slot and qty_total > 1:
+		var prompt := HBoxContainer.new()
+		prompt.name = "DropPrompt"
+		var q_label := Label.new()
+		q_label.text = "¿Cuántas tiras? (de %d)" % qty_total
+		prompt.add_child(q_label)
+		var spin := SpinBox.new()
+		spin.name = "DropQty"
+		spin.min_value = 1
+		spin.max_value = qty_total
+		spin.value = 1
+		spin.custom_minimum_size = Vector2(0, UIScale.touch_height(_f))
+		prompt.add_child(spin)
+		var ok_b := _button("Tirar", func():
+			var n := clampi(int(spin.value), 1, qty_total)
+			drop_prompt_slot = -1
+			if n >= qty_total:
+				selected_slot = -1
+			drop_requested.emit(id, n)
+			refresh())
+		ok_b.name = "DropConfirm"
+		prompt.add_child(ok_b)
+		var all_b := _button("Todas", func(): spin.value = qty_total)
+		all_b.name = "DropAll"
+		prompt.add_child(all_b)
+		var cancel_b := _button("Cancelar", func():
+			drop_prompt_slot = -1
+			refresh())
+		cancel_b.name = "DropCancel"
+		prompt.add_child(cancel_b)
+		box.add_child(prompt)
 
 # ==================== EQUIPO ====================
 
