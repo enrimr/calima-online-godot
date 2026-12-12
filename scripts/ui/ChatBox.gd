@@ -371,7 +371,7 @@ func _create_message_label(from: String, message: String, type: String, custom_c
 		from_color = COLORS["whisper_sent"]
 	
 	formatted_text += timestamp
-	formatted_text += "[color=#%s][b]%s:[/b][/color] " % [from_color.to_html(false), from]
+	formatted_text += "[color=#%s][b]%s:[/b][/color] " % [from_color.to_html(false), escape_bbcode(from)]
 	
 	# Mensaje
 	formatted_text += "[color=#%s]%s[/color]" % [color.to_html(false), _format_message_text(message)]
@@ -383,8 +383,11 @@ func _create_message_label(from: String, message: String, type: String, custom_c
 func _format_message_text(text: String) -> String:
 	"""Formatear texto del mensaje (emojis, links, etc)"""
 	# Sin emojis: se muestran tal cual para evitar símbolos que no todos los sistemas renderizan
-	
-	return text
+	# Escapar BBCode: el texto viene de otros jugadores (evita falsos mensajes de Sistema, [url], [img]...)
+	return escape_bbcode(text)
+
+static func escape_bbcode(text: String) -> String:
+	return text.replace("[", "[lb]")
 
 func _scroll_to_bottom():
 	"""Hacer scroll al final del chat"""
