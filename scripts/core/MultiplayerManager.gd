@@ -115,8 +115,15 @@ func _on_local_player_moved(x: int, y: int) -> void:
 
 func _on_movement_rejected(data: Dictionary) -> void:
 	var pos: Dictionary = data.get("correctPosition", {})
-	if game_state.player and pos.has("x") and pos.has("y"):
-		game_state.player.set_grid_position(int(pos.x), int(pos.y))
+	if not (game_state.player and pos.has("x") and pos.has("y")):
+		return
+	# Cambio de mapa rechazado por el servidor: volver al mapa en el que nos tiene
+	# (un rechazo antiguo de un paso en el mapa anterior se ignora)
+	if pos.has("map") and str(pos.map) != game_state.current_map:
+		if data.get("mapChangeRejected", false) and world and world.has_method("change_map"):
+			world.change_map(str(pos.map), int(pos.x), int(pos.y))
+		return
+	game_state.player.set_grid_position(int(pos.x), int(pos.y))
 
 func _on_stats_update(data: Dictionary) -> void:
 	_apply_stats(data.get("stats", data))
