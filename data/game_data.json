@@ -580,6 +580,80 @@
    "value": 100,
    "sellPrice": 80,
    "description": "Pez raro asado que restaura 100 HP (vende: 80 oro)"
+  },
+  "SCIMITAR": {
+   "name": "Cimitarra",
+   "icon": "🗡️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "weapon",
+   "slot": "weapon",
+   "damage": 20,
+   "description": "Hoja curva del desierto (+20 daño de ataque)"
+  },
+  "SHIELD_BRONZE": {
+   "name": "Escudo de Bronce",
+   "icon": "🛡️",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "shield",
+   "defense": 15,
+   "description": "Escudo redondo de bronce (+15 defensa)"
+  },
+  "TURBAN_DESERT": {
+   "name": "Turbante del Desierto",
+   "icon": "👳",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "head",
+   "defense": 6,
+   "description": "Protege del sol y de los golpes (+6 defensa)"
+  },
+  "ROBE_DESERT": {
+   "name": "Túnica del Desierto",
+   "icon": "🥻",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "body",
+   "defense": 12,
+   "description": "Túnica acolchada de los nómadas (+12 defensa)"
+  },
+  "BOW_LONG_ELVEN": {
+   "name": "Arco Largo Élfico",
+   "icon": "🏹",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "weapon",
+   "slot": "weapon",
+   "ranged": true,
+   "range": 11,
+   "damage": 24,
+   "description": "Arco largo de madera élfica (+24 daño, rango 11)"
+  },
+  "CLOAK_ELVEN": {
+   "name": "Capa Élfica",
+   "icon": "🧥",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "body",
+   "defense": 10,
+   "manaBonus": 15,
+   "description": "Capa tejida por los elfos (+10 defensa, +15 mana máximo)"
+  },
+  "CIRCLET_ELVEN": {
+   "name": "Diadema Élfica",
+   "icon": "👑",
+   "stackable": false,
+   "maxStack": 1,
+   "type": "armor",
+   "slot": "head",
+   "defense": 5,
+   "manaBonus": 10,
+   "description": "Diadema de plata élfica (+5 defensa, +10 mana máximo)"
   }
  },
  "spells": {
@@ -923,6 +997,99 @@
     "itemType": "POTION_BLUE",
     "quantity": 100,
     "price": 15
+   }
+  ],
+  "armorer_arenaria": [
+   {
+    "itemType": "SCIMITAR",
+    "quantity": 4,
+    "price": 600
+   },
+   {
+    "itemType": "SHIELD_BRONZE",
+    "quantity": 4,
+    "price": 650
+   },
+   {
+    "itemType": "TURBAN_DESERT",
+    "quantity": 6,
+    "price": 300
+   },
+   {
+    "itemType": "ROBE_DESERT",
+    "quantity": 4,
+    "price": 800
+   }
+  ],
+  "merchant_arenaria": [
+   {
+    "itemType": "PICKAXE",
+    "quantity": 10,
+    "price": 80
+   },
+   {
+    "itemType": "PICKAXE_IRON",
+    "quantity": 4,
+    "price": 450
+   },
+   {
+    "itemType": "COAL",
+    "quantity": 200,
+    "price": 6
+   },
+   {
+    "itemType": "IRON_ORE",
+    "quantity": 200,
+    "price": 10
+   },
+   {
+    "itemType": "POTION_GREEN",
+    "quantity": 60,
+    "price": 12
+   }
+  ],
+  "bowyer_sylvaran": [
+   {
+    "itemType": "BOW_LONG_ELVEN",
+    "quantity": 2,
+    "price": 2600
+   },
+   {
+    "itemType": "AXE",
+    "quantity": 10,
+    "price": 60
+   },
+   {
+    "itemType": "AXE_IRON",
+    "quantity": 4,
+    "price": 380
+   },
+   {
+    "itemType": "FISHING_ROD_GOOD",
+    "quantity": 4,
+    "price": 300
+   }
+  ],
+  "druid_sylvaran": [
+   {
+    "itemType": "CLOAK_ELVEN",
+    "quantity": 3,
+    "price": 1500
+   },
+   {
+    "itemType": "CIRCLET_ELVEN",
+    "quantity": 3,
+    "price": 900
+   },
+   {
+    "itemType": "ELVEN_WOOD",
+    "quantity": 100,
+    "price": 30
+   },
+   {
+    "itemType": "OAK_WOOD",
+    "quantity": 200,
+    "price": 5
    }
   ]
  }
