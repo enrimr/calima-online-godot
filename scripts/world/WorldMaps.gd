@@ -129,6 +129,19 @@ static func door_at(layers: Dictionary, x: int, y: int) -> int:
 static func is_closed_door(tile: int) -> bool:
 	return DOOR_OPEN_MAP.has(tile)
 
+## Puertas abiertas -> cerradas (inverso de DOOR_OPEN_MAP)
+const DOOR_CLOSE_MAP := {9: 16, 17: 18}
+
+## Pone una hoja de puerta abierta o cerrada (estado que manda el servidor online).
+## Devuelve true si cambió.
+static func set_door_open(layers: Dictionary, x: int, y: int, open: bool) -> bool:
+	var tile := door_at(layers, x, y)
+	var table: Dictionary = DOOR_OPEN_MAP if open else DOOR_CLOSE_MAP
+	if not table.has(tile):
+		return false
+	layers["door_layer"][y][x] = table[tile]
+	return true
+
 ## Abre la puerta en (x, y) y la hoja contigua de una puerta doble. Devuelve true si abrió alguna.
 static func open_door(layers: Dictionary, x: int, y: int) -> bool:
 	var tile := door_at(layers, x, y)

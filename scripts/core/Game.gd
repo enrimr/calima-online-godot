@@ -177,6 +177,9 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 			camera.position = player.position
 			camera.reset_smoothing()
 	npc_controller.reload(map_id)
+	# Online: puertas abiertas/cerradas según el servidor
+	if multiplayer_manager:
+		multiplayer_manager.apply_doors()
 	if ground_items:
 		ground_items.refresh()
 	print("🗺️ Mapa cargado: %s (%s) %dx%d" % [map_id, layers.name, layers.map[0].size(), layers.map.size()])

@@ -166,6 +166,11 @@ func _initialize() -> void:
 	_check(WorldMaps.door_at(town, 40, 10) == 9 and WorldMaps.door_at(town, 41, 10) == 17, "se abren las dos hojas de la puerta doble")
 	_check(not WorldMaps.open_door(town, 40, 10), "una puerta abierta no se vuelve a abrir")
 	_check(WorldMaps.door_at(WorldMaps.build_layers("newbie_city"), 40, 10) == 16, "abrir no modifica los datos del mapa en caché")
+	# Puertas online: el servidor manda el estado de cada hoja
+	_check(WorldMaps.set_door_open(town, 41, 10, false) and WorldMaps.door_at(town, 41, 10) == 18, "el servidor cierra una hoja (conserva el lado)")
+	_check(not WorldMaps.set_door_open(town, 41, 10, false), "cerrar una hoja ya cerrada no cambia nada")
+	_check(WorldMaps.set_door_open(town, 41, 10, true) and WorldMaps.door_at(town, 41, 10) == 17, "el servidor abre una hoja")
+	_check(not WorldMaps.set_door_open(town, 20, 20, true), "sin puerta no hay nada que abrir")
 
 	print("\n%s (%d fallos)" % ["OK" if failures == 0 else "FALLÓ", failures])
 	quit(1 if failures > 0 else 0)

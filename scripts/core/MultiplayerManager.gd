@@ -15,6 +15,8 @@ var game_state: Node
 var socket_client: Node
 var world: Node  # Nodo donde se instancian los jugadores remotos
 var character_id: String = ""
+## Puertas online (las controla el servidor): mapa -> { Vector2i: abierta }
+var door_states: Dictionary = {}
 
 func setup(p_world: Node, p_character_id: String) -> void:
 	world = p_world
@@ -39,6 +41,8 @@ func setup(p_world: Node, p_character_id: String) -> void:
 		"chat_message": _on_chat_message,
 		"faction_changed": _on_faction_changed,
 		"player_faction_changed": _on_player_faction_changed,
+		"doors_state": _on_doors_state,
+		"door_state": _on_door_state,
 	}
 	for event_name in handlers:
 		socket_client.on(event_name, handlers[event_name])
@@ -49,6 +53,7 @@ func setup(p_world: Node, p_character_id: String) -> void:
 
 	if game_state.player:
 		game_state.player.moved.connect(_on_local_player_moved)
+		game_state.player.door_opened.connect(_on_local_door_opened)
 
 	if socket_client.is_connected_to_server():
 		_join()
@@ -112,6 +117,40 @@ func _on_game_joined(data: Dictionary) -> void:
 func _on_local_player_moved(x: int, y: int) -> void:
 	if socket_client and socket_client.is_connected_to_server():
 		socket_client.sync_player_position(x, y, game_state.current_map)
+
+# ==================== PUERTAS ====================
+
+## Empujar una puerta cerrada la abre: se pide al servidor (antes del player_move del paso)
+func _on_local_door_opened(x: int, y: int) -> void:
+	if socket_client and socket_client.is_connected_to_server():
+		socket_client.emit_message("toggle_door", {"x": x, "y": y, "open": true})
+
+func _on_doors_state(data: Dictionary) -> void:
+	var map_id := str(data.get("map", ""))
+	var doors := {}
+	for d in data.get("doors", []):
+		if d is Dictionary:
+			doors[Vector2i(int(d.get("x", -1)), int(d.get("y", -1)))] = bool(d.get("open", false))
+	door_states[map_id] = doors
+	apply_doors()
+
+func _on_door_state(data: Dictionary) -> void:
+	var map_id := str(data.get("map", ""))
+	if not door_states.has(map_id):
+		door_states[map_id] = {}
+	door_states[map_id][Vector2i(int(data.get("x", -1)), int(data.get("y", -1)))] = bool(data.get("open", false))
+	apply_doors()
+
+## Aplica el estado del servidor a la capa de puertas del mapa actual (también tras recargarlo)
+func apply_doors() -> void:
+	if not game_state or game_state.map_layers.is_empty():
+		return
+	var changed := false
+	for pos in door_states.get(game_state.current_map, {}):
+		if WorldMaps.set_door_open(game_state.map_layers, pos.x, pos.y, door_states[game_state.current_map][pos]):
+			changed = true
+	if changed and world and "map_renderer" in world and world.map_renderer:
+		world.map_renderer.queue_redraw()
 
 func _on_movement_rejected(data: Dictionary) -> void:
 	var pos: Dictionary = data.get("correctPosition", {})
