@@ -77,6 +77,14 @@ func _initialize() -> void:
 		"stats": {"hp": 40, "maxHp": 40, "level": 3}, "behavior": {"hostile": true}, "isAlive": true})
 	nc._on_npc_spawned({"instanceId": "n2", "name": "Otro", "position": {"x": 6, "y": 6, "map": "otro_mapa"}, "stats": {"hp": 1, "maxHp": 1}})
 	_check(gs.synced_npcs.has("n1") and not gs.synced_npcs.has("n2"), "npc_spawned solo añade NPCs del mapa actual")
+	nc._on_npc_spawned({"instanceId": "pet1", "name": "Lobo", "position": {"x": 9, "y": 9, "map": gs.current_map},
+		"stats": {"hp": 40, "maxHp": 40, "level": 3}, "behavior": {"hostile": true}, "isAlive": true, "petOf": {"name": "Ana"}})
+	_check(gs.synced_npcs.pet1.pet_owner == "Ana", "la mascota de un Domador sabe quién es su dueño")
+	var before_pet: int = gs.synced_npcs.pet1.hp
+	nc.attack_at(9, 9)
+	_check(gs.synced_npcs.pet1.hp == before_pet, "no se ataca a la mascota de otro jugador")
+	nc._on_npc_combat_action({"instanceId": "pet1", "targetInstanceId": "n1", "damage": 3})
+	nc._on_npc_died({"instanceId": "pet1", "despawn": true})
 	nc._on_npc_moved({"instanceId": "n1", "position": {"x": 6, "y": 5}})
 	_check(gs.synced_npcs.n1.grid_x == 6 and gs.check_npc_collision(6, 5), "npc_moved actualiza posición y colisión")
 	nc._on_npc_hp_changed({"instanceId": "n1", "hp": 10, "maxHp": 40})

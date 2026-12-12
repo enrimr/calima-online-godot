@@ -9,6 +9,8 @@ var id: String = ""
 var kind: String = "town"  # "town" | "enemy" | "synced"
 var npc_type: String = ""
 var display_name: String = ""
+## Mascota de un Domador: nombre del dueño ("" si es salvaje). No se ataca.
+var pet_owner: String = ""
 var grid_x: int = 0
 var grid_y: int = 0
 var hp: int = 1
@@ -106,6 +108,8 @@ func setup_synced(data: Dictionary) -> void:
 	var beh: Dictionary = data.get("behavior", {}) if data.get("behavior") is Dictionary else {}
 	hostile = bool(beh.get("hostile", true))
 	is_alive = bool(data.get("isAlive", true))
+	var pet_of = data.get("petOf")
+	pet_owner = str(pet_of.get("name", "?")) if pet_of is Dictionary else ""
 	# El servidor indica el dibujo (campo look: "orc", "wolf"...), igual que la web
 	var server_look := str(data.get("look", "")) if data.get("look") != null else ""
 	if EnemyTypes.STATS.has(server_look):
@@ -325,11 +329,16 @@ func _draw() -> void:
 		draw_rect(Rect2(p, Vector2(w * float(hp) / max_hp, 4)), Color("3fbf3f") if hp * 2 > max_hp else Color("d04030"))
 	var font := ThemeDB.fallback_font
 	var label := display_name if kind == "town" else "%s Nv%d" % [display_name, level]
+	if pet_owner != "":
+		label = "%s de %s" % [display_name, pet_owner]
 	var fs := 9
 	var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var tpos := Vector2(ts * 0.5 - tw * 0.5, -ts * 0.15 if kind != "town" else -ts * 0.62)
 	draw_string(font, tpos + Vector2(1, 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.BLACK)
-	draw_string(font, tpos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("ffd34d") if kind == "town" else Color.WHITE)
+	var label_color := Color("ffd34d") if kind == "town" else Color.WHITE
+	if pet_owner != "":
+		label_color = Color("4ade80")
+	draw_string(font, tpos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, label_color)
 
 ## Aspecto visual de un NPC: rol de ciudad ("guard", "priest"...), tipo de enemigo
 ## de EnemyTypes ("wolf", "dragon"...) o "" (aldeano / criatura genérica).

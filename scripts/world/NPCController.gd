@@ -377,6 +377,9 @@ func attack_at(x: int, y: int) -> bool:
 		for iid in game_state.synced_npcs:
 			var n = game_state.synced_npcs[iid]
 			if is_instance_valid(n) and n.is_alive and n.grid_x == x and n.grid_y == y:
+				if n.pet_owner != "":
+					message.emit("%s es la mascota de %s." % [n.display_name, n.pet_owner], "system")
+					return true
 				socket_client.attack_npc(str(iid), player.grid_x, player.grid_y)
 				return true
 		# Guardias de ciudad (los gestiona el servidor: instanceId = "mapa#índice")
@@ -728,6 +731,13 @@ func _on_npc_attacked_player(data: Dictionary) -> void:
 
 ## Otro jugador del mapa recibe un ataque: el NPC embiste hacia él
 func _on_npc_combat_action(data: Dictionary) -> void:
+	# Mascota de Domador contra un NPC (o al revés)
+	if data.get("targetInstanceId") != null:
+		var a = server_npc(str(data.get("instanceId", "")))
+		var t = server_npc(str(data.get("targetInstanceId", "")))
+		if is_instance_valid(a) and is_instance_valid(t):
+			a.play_attack(int(t.grid_x), int(t.grid_y))
+		return
 	var sid := str(data.get("targetSocketId", ""))
 	if sid == "" or (socket_client and socket_client.is_my_socket_id(sid)):
 		return  # el propio jugador ya lo anima con npc_attacked_player
