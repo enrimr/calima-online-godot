@@ -142,6 +142,11 @@ static func load_from(player, char_data: Dictionary) -> void:
 		var key := str(s.get("spellId", "")) if s is Dictionary else str(s)
 		learn_spell(player, key)
 	var sk = char_data.get("skills", {})
+	player.skills = {}
+	if sk is Dictionary:
+		for k in sk.keys():
+			if (sk[k] is int or sk[k] is float) and int(sk[k]) > 0:
+				player.skills[str(k)] = clampi(int(sk[k]), 0, 100)
 	if sk is Dictionary and sk.get("carpentry") != null:
 		player.carpentry = clampi(int(sk.carpentry), 1, Boat.MAX_SKILL)
 	player.has_boat = bool(char_data.get("hasBoat", false))
@@ -158,8 +163,14 @@ static func save_data(player) -> Dictionary:
 		"equipment": eq,
 		"spells": player.spells.duplicate(true),
 		"stats": {"hp": player.hp, "mana": player.mana, "maxMana": player.max_mana, "gold": player.gold},
-		"skills": {"carpentry": int(player.carpentry)},
+		"skills": _skills_to_server(player),
 	}
+
+## Todas las skills: las guardadas (entrenadas en el web) más las que entrena Godot (Carpintería)
+static func _skills_to_server(player) -> Dictionary:
+	var out: Dictionary = player.skills.duplicate() if player.skills is Dictionary else {}
+	out["carpentry"] = maxi(int(out.get("carpentry", 0)), int(player.carpentry))
+	return out
 
 # ==================== USO Y EQUIPO ====================
 

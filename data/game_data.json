@@ -547,6 +547,39 @@
    "type": "loot",
    "sellPrice": 250,
    "description": "Escama casi indestructible (vende: 250 oro)"
+  },
+  "FISH_COOKED": {
+   "name": "Pez Asado",
+   "icon": "🍢",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 30,
+   "sellPrice": 18,
+   "description": "Pez asado que restaura 30 HP (vende: 18 oro)"
+  },
+  "FISH_BIG_COOKED": {
+   "name": "Pez Grande Asado",
+   "icon": "🍲",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 60,
+   "sellPrice": 40,
+   "description": "Pez grande asado que restaura 60 HP (vende: 40 oro)"
+  },
+  "FISH_RARE_COOKED": {
+   "name": "Pez Raro Asado",
+   "icon": "🍛",
+   "stackable": true,
+   "maxStack": 100,
+   "type": "consumable",
+   "effect": "heal_hp",
+   "value": 100,
+   "sellPrice": 80,
+   "description": "Pez raro asado que restaura 100 HP (vende: 80 oro)"
   }
  },
  "spells": {

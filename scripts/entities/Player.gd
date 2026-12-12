@@ -49,6 +49,8 @@ var has_boat: bool = false
 ## Embarcación en la que va montado ("" = a pie). Se monta equipándola al borde del agua.
 var boat_equipped: String = ""
 var carpentry: int = 1
+## Resto de skills guardadas en el servidor (profesiones del web): se conservan y se reenvían
+var skills: Dictionary = {}
 var carpentry_exp: int = 0
 var _boat_back: Node2D = null
 var _boat_front: Node2D = null
