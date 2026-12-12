@@ -60,6 +60,7 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"npc_moved": _on_npc_moved,
 			"npc_hp_changed": _on_npc_hp_changed,
 			"npc_died": _on_npc_died,
+			"npc_despawned": _on_npc_despawned,
 			"npc_reward": _on_npc_reward,
 			"npc_loot_dropped": _on_npc_loot,
 			"npc_attacked_player": _on_npc_attacked_player,
@@ -377,6 +378,9 @@ func attack_at(x: int, y: int) -> bool:
 		for iid in game_state.synced_npcs:
 			var n = game_state.synced_npcs[iid]
 			if is_instance_valid(n) and n.is_alive and n.grid_x == x and n.grid_y == y:
+				if n.is_pet:
+					message.emit("%s es una mascota: no se puede atacar." % n.display_name, "warning")
+					return true
 				socket_client.attack_npc(str(iid), player.grid_x, player.grid_y)
 				return true
 		# Guardias de ciudad (los gestiona el servidor: instanceId = "mapa#índice")
@@ -673,6 +677,14 @@ func _on_npc_hp_changed(data: Dictionary) -> void:
 	var npc = game_state.synced_npcs.get(str(data.get("instanceId", "")))
 	if is_instance_valid(npc):
 		npc.set_hp(int(data.get("hp", npc.hp)), int(data.get("maxHp", npc.max_hp)))
+
+## NPC retirado sin morir (animal domado, mascota que cambia de mapa con su dueño)
+func _on_npc_despawned(data: Dictionary) -> void:
+	var iid := str(data.get("instanceId", ""))
+	var npc = game_state.synced_npcs.get(iid)
+	game_state.synced_npcs.erase(iid)
+	if is_instance_valid(npc):
+		npc.queue_free()
 
 func _on_npc_died(data: Dictionary) -> void:
 	var iid := str(data.get("instanceId", ""))

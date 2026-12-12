@@ -81,6 +81,11 @@ func _initialize() -> void:
 	_check(gs.synced_npcs.n1.grid_x == 6 and gs.check_npc_collision(6, 5), "npc_moved actualiza posición y colisión")
 	nc._on_npc_hp_changed({"instanceId": "n1", "hp": 10, "maxHp": 40})
 	_check(gs.synced_npcs.n1.hp == 10, "npc_hp_changed actualiza la vida")
+	nc._on_npc_spawned({"instanceId": "pet1", "name": "Lobo de Ana", "position": {"x": 7, "y": 7, "map": gs.current_map},
+		"stats": {"hp": 40, "maxHp": 40}, "behavior": {"pet": true, "hostile": false, "attackable": false}})
+	_check(gs.synced_npcs.pet1.is_pet, "las mascotas se marcan como tales")
+	nc._on_npc_despawned({"instanceId": "pet1"})
+	_check(not gs.synced_npcs.has("pet1"), "npc_despawned quita la mascota/el animal domado")
 	nc._on_npc_died({"instanceId": "n1"})
 	_check(not gs.synced_npcs.has("n1"), "npc_died elimina el NPC")
 	nc._on_map_changed({"newMap": gs.current_map, "npcs": [{"instanceId": "n3", "name": "Goblin", "position": {"x": 7, "y": 7, "map": gs.current_map}, "stats": {"hp": 5, "maxHp": 5}}]})

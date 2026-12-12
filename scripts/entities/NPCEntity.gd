@@ -15,6 +15,7 @@ var hp: int = 1
 var max_hp: int = 1
 var level: int = 1
 var hostile: bool = false
+var is_pet := false
 var is_alive: bool = true
 var body_color: Color = Color("c9a46a")
 var dialogue: Dictionary = {}
@@ -105,6 +106,8 @@ func setup_synced(data: Dictionary) -> void:
 	level = int(st.get("level", 1))
 	var beh: Dictionary = data.get("behavior", {}) if data.get("behavior") is Dictionary else {}
 	hostile = bool(beh.get("hostile", true))
+	# Mascota de un Domador: sigue a su dueño y no se puede atacar
+	is_pet = bool(beh.get("pet", false))
 	is_alive = bool(data.get("isAlive", true))
 	# El servidor indica el dibujo (campo look: "orc", "wolf"...), igual que la web
 	var server_look := str(data.get("look", "")) if data.get("look") != null else ""
