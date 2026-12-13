@@ -37,7 +37,7 @@ static func kind_of(id: String) -> String:
 	if t == "ammunition":
 		return "arrow"
 	if t == "resource":
-		return "ore" if id.ends_with("_ORE") or id == "COAL" else ("wool" if id == "WOOL" else "wood")
+		return "ore" if id.ends_with("_ORE") or id.ends_with("_INGOT") or id == "COAL" else ("wool" if id == "WOOL" or id == "LEATHER" else "wood")
 	if t == "tool":
 		if id == "CARPENTER_SAW":
 			return "saw"
