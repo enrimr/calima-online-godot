@@ -139,7 +139,7 @@ static func get_character_class(id: String) -> Dictionary:
 
 
 # ==================== MAGIA POR CLASE ====================
-## Clases que pueden aprender y lanzar hechizos (como en Argentum Online:
+## Clases que pueden aprender y lanzar hechizos (
 ## guerrero, arquero, cazador, trabajador, ladrón, bandido y pirata no usan magia)
 const SPELLCASTER_CLASSES := ["mage", "cleric", "paladin", "bard", "druid", "assassin"]
 

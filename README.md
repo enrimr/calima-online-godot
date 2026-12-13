@@ -4,7 +4,7 @@ Proyecto de portado del cliente de Calima Online desde JavaScript/HTML5 a Godot 
 
 ## 🎮 Sobre el Proyecto
 
-Este es un port del cliente de Calima Online, un MMORPG inspirado en Argentum Online, utilizando el motor de juegos Godot. El objetivo es crear una versión nativa del juego que pueda distribuirse en Steam y otras plataformas.
+Este es un port del cliente de Calima Online, un MMORPG 2D, utilizando el motor de juegos Godot. El objetivo es crear una versión nativa del juego que pueda distribuirse en Steam y otras plataformas.
 
 ## 📁 Estructura del Proyecto
 
@@ -310,7 +310,6 @@ Para contribuir al port de Godot:
 - **Proyecto Principal**: [Calima Online](../)
 - **Cliente Web**: [calima-online-client](../calima-online-client/)
 - **Servidor**: [calima-online-server](../calima-online-server/)
-- **Argentum Online**: Juego original de inspiración
 ## Server maps
 
 `data/maps/*.json` is a copy of `calima-online-server/src/data/maps/`. The client renders these maps,
