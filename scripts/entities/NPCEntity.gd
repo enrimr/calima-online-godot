@@ -35,8 +35,8 @@ const ATTACK_DURATION := 0.32  # s de embestida
 const TELEPORT_DISTANCE := 2.5 # más casillas que esto = aparece directamente
 ## Estilo de movimiento por aspecto del monstruo (el resto camina)
 const MOTION_BY_LOOK := {
-	"bat": "hover", "elemental": "hover", "dragon": "hover",
-	"slime": "blob", "spider": "scuttle",
+	"bat": "hover", "elemental": "hover", "dragon": "hover", "great_dragon": "hover", "magma_dragon": "hover", "wyrmling": "hover",
+	"slime": "blob", "spider": "scuttle", "scorpion": "scuttle", "crab": "scuttle",
 	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop", "monoloco": "gallop",
 	"horse": "gallop", "sheep": "gallop", "chicken": "scuttle", "worm": "blob", "bird": "fly",
 }
@@ -377,7 +377,7 @@ const ROLE_BY_NAME := {
 	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
 	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
 }
-const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "monster"]
+const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "scorpion", "crab", "wyrmling", "magma_dragon", "monster"]
 
 ## Ropa y piel por rol/raza: [túnica, piel]
 const PERSON_COLORS := {
@@ -717,17 +717,53 @@ func _draw_creature(lk: String) -> void:
 			_r(22, 8, 8, 8, c)  # cara
 			_r(24, 10, 2, 2, Color.BLACK); _r(28, 10, 2, 2, Color.BLACK)
 			_r(25, 14, 4, 2, Color("3a2010")); _r(25, 16, 1, 2, Color.WHITE); _r(28, 16, 1, 2, Color.WHITE)
-		"dragon", "great_dragon":
-			c = Color("b0302a") if lk == "dragon" else Color("6a1414")
+		"dragon", "great_dragon", "magma_dragon", "wyrmling":
+			# [cuerpo, alas, vientre] (mismos colores que el cliente web)
+			var pal: Array = {
+				"dragon": ["b0302a", "7a1a18", "e0a040"], "great_dragon": ["6a1414", "7a1a18", "e0a040"],
+				"magma_dragon": ["2e2628", "4a1c12", "ff7a18"], "wyrmling": ["d0682a", "a03a1a", "f0c060"],
+			}[lk]
+			c = Color(pal[0])
 			_poly([Vector2(8, 14), Vector2(-6, 18), Vector2(-8, 12), Vector2(-4, 16)], c.darkened(0.2))  # cola
-			_poly([Vector2(10, 12), Vector2(4, -8), Vector2(14, -2), Vector2(22, -10), Vector2(20, 12)], Color("7a1a18"))  # ala
-			_r(4, 12, 22, 12, c); _r(6, 20, 18, 4, Color("e0a040"))  # vientre
+			if lk == "wyrmling":
+				_poly([Vector2(11, 13), Vector2(8, 3), Vector2(14, 6), Vector2(19, 1), Vector2(19, 13)], Color(pal[1]))  # ala corta
+			else:
+				_poly([Vector2(10, 12), Vector2(4, -8), Vector2(14, -2), Vector2(22, -10), Vector2(20, 12)], Color(pal[1]))  # ala
+			_r(4, 12, 22, 12, c); _r(6, 20, 18, 4, Color(pal[2]))  # vientre
+			if lk == "magma_dragon":
+				draw_polyline(PackedVector2Array([Vector2(6, 15), Vector2(12, 18), Vector2(17, 15), Vector2(24, 18)]), Color("ff8a20"), 1.2)  # lava
+				for sx in [7, 12, 17]:
+					_poly([Vector2(sx, 12), Vector2(sx + 2, 8), Vector2(sx + 4, 12)], Color("1a1416"))  # pinchos
 			for lx in [6, 11, 18, 22]:
 				_r(lx, 24, 4, 6, c.darkened(0.3))
 			_r(22, 4, 8, 10, c); _r(28, 8, 8, 6, c)  # cuello/cabeza
 			_poly([Vector2(23, 4), Vector2(20, -3), Vector2(26, 4)], Color("e8e0c8"))  # cuerno
 			_r(27, 6, 2, 2, Color("ffd030")); _r(35, 10, 1, 1, Color.BLACK)
 			_poly([Vector2(36, 11), Vector2(42, 9), Vector2(41, 13)], Color("ff9020"))  # fuego
+		"scorpion":
+			c = Color("a8742e")
+			for i in 3:
+				draw_line(Vector2(10 + i * 4, 24), Vector2(7 + i * 4, 29), c.darkened(0.3), 1.5)
+				draw_line(Vector2(12 + i * 4, 24), Vector2(15 + i * 4, 29), c.darkened(0.3), 1.5)
+			_r(6, 19, 18, 6, c); _r(6, 23, 18, 2, c.darkened(0.25))
+			draw_polyline(PackedVector2Array([Vector2(7, 20), Vector2(3, 14), Vector2(5, 7), Vector2(11, 5)]), c, 3.0)  # cola
+			_poly([Vector2(11, 3), Vector2(15, 6), Vector2(11, 7)], Color("3a2010"))  # aguijón
+			draw_line(Vector2(23, 21), Vector2(27, 17), c, 2.0); draw_line(Vector2(23, 23), Vector2(28, 25), c, 2.0)
+			_poly([Vector2(26, 14), Vector2(31, 15), Vector2(28, 18)], c.darkened(0.15))
+			_poly([Vector2(27, 23), Vector2(32, 25), Vector2(28, 27)], c.darkened(0.15))
+			_r(22, 19, 2, 2, Color.BLACK); _r(22, 22, 1.5, 1.5, Color.BLACK)
+		"crab":
+			c = Color("d8482a")
+			for i in 3:
+				draw_line(Vector2(9 - i, 22 + i), Vector2(3 - i, 27 + i), c.darkened(0.25), 1.6)
+				draw_line(Vector2(23 + i, 22 + i), Vector2(29 + i, 27 + i), c.darkened(0.25), 1.6)
+			_poly([Vector2(6, 22), Vector2(8, 15), Vector2(16, 13), Vector2(24, 15), Vector2(26, 22), Vector2(16, 25)], c)
+			_r(8, 21, 16, 2, c.darkened(0.2))
+			draw_line(Vector2(9, 16), Vector2(5, 10), c, 2.0); draw_line(Vector2(23, 16), Vector2(27, 10), c, 2.0)
+			draw_circle(Vector2(4, 8), 4, c.lightened(0.1)); draw_circle(Vector2(28, 8), 4, c.lightened(0.1))  # pinzas
+			draw_line(Vector2(13, 14), Vector2(13, 10), c.darkened(0.3), 1.0); draw_line(Vector2(19, 14), Vector2(19, 10), c.darkened(0.3), 1.0)
+			draw_circle(Vector2(13, 9.5), 1.6, Color.WHITE); draw_circle(Vector2(19, 9.5), 1.6, Color.WHITE)
+			_r(12.5, 9, 1, 1, Color.BLACK); _r(18.5, 9, 1, 1, Color.BLACK)
 		"elemental":
 			var core := Color("3fa7d6")
 			var glow := Color(0.5, 0.85, 1.0, 0.35)

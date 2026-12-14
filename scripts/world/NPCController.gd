@@ -719,7 +719,10 @@ func _on_npc_loot(data: Dictionary) -> void:
 
 func _on_npc_attacked_player(data: Dictionary) -> void:
 	var dmg := int(data.get("damage", 0))
-	message.emit("%s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
+	if str(data.get("ability", "")) == "fire_breath":
+		message.emit("¡%s te abrasa con su aliento y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
+	else:
+		message.emit("%s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
 	var player = game_state.player
 	var attacker = server_npc(str(data.get("instanceId", "")))
 	if is_instance_valid(attacker) and player:
