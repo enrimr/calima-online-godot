@@ -789,7 +789,11 @@ func _on_attack_npc_result(data: Dictionary) -> void:
 	var npc = server_npc(str(data.get("instanceId", "")))
 	var npc_name: String = npc.display_name if is_instance_valid(npc) else "NPC"
 	if data.get("success", false):
-		message.emit("Atacas a %s y causas %d de daño!" % [npc_name, int(data.get("damage", 0))], "combat")
+		# El servidor aplica la esquiva y la defensa del monstruo
+		if data.get("missed", false):
+			message.emit("%s esquiva tu ataque" % npc_name, "combat")
+		else:
+			message.emit("Atacas a %s y causas %d de daño!" % [npc_name, int(data.get("damage", 0))], "combat")
 		if data.get("npcDied", false):
 			message.emit("¡Has matado a %s!" % npc_name, "combat")
 	else:
