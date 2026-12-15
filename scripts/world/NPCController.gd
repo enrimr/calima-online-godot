@@ -78,6 +78,7 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"stats_update": _on_server_stats,
 			"player_state_changed": _on_my_state_changed,
 			"resurrect_result": _on_resurrect_result,
+			"bonfire_result": _on_bonfire_result,
 		}
 		for ev in handlers:
 			socket_client.on(ev, handlers[ev])
@@ -320,6 +321,55 @@ func resurrect_with(npc) -> bool:
 	player.resurrect()
 	message.emit("⛪ %s: ¡Resucitado! Tu alma ha vuelto a tu cuerpo." % npc.display_name, "info")
 	return true
+
+# ==================== HOGUERAS ====================
+## Hoguera (NPC `bonfire`, idea de Dark Souls): descansar de vivo llena vida y maná y la hace tu hoguera;
+## de fantasma solo puedes reavivar en la última en la que descansaste. Online lo decide el servidor.
+var _bonfire_key := ""
+
+static func is_bonfire(npc) -> bool:
+	return npc != null and str(npc.npc_type) == "bonfire"
+
+func use_bonfire(npc) -> bool:
+	var player = game_state.player
+	if not player or not is_bonfire(npc):
+		return false
+	close_dialog()
+	if game_state.is_online:
+		if socket_client:
+			if player.is_ghost:
+				_awaiting_resurrection = true
+			socket_client.emit_event("bonfire_use", {})
+		return true
+	var key := "%s:%d,%d" % [game_state.current_map, npc.grid_x, npc.grid_y]
+	if player.is_ghost and key != _bonfire_key:
+		message.emit("🔥 Esta hoguera no reconoce tu alma: solo puedes reavivar en la última en la que descansaste.", "error")
+		return false
+	var rekindle: bool = player.is_ghost
+	_bonfire_key = key
+	player.resurrect()
+	message.emit(("🔥 Has reavivado en %s." if rekindle else "🔥 Descansas en %s: vida y maná al máximo.") % npc.display_name, "info")
+	return true
+
+func _on_bonfire_result(data: Dictionary) -> void:
+	var player = game_state.player
+	if not player:
+		return
+	if not data.get("success", false):
+		_awaiting_resurrection = false
+		message.emit("🔥 %s" % str(data.get("reason", "No puedes usar la hoguera")), "error")
+		return
+	_awaiting_resurrection = false
+	player.resurrect()
+	if data.has("maxHp"):
+		player.max_hp = int(data.maxHp)
+	if data.has("hp"):
+		player.hp = clampi(int(data.hp), 0, player.max_hp)
+	player.hp_changed.emit(player.hp, player.max_hp)
+	var b: Dictionary = data.get("bonfire", {}) if data.get("bonfire") is Dictionary else {}
+	_bonfire_key = "%s:%d,%d" % [str(b.get("map", "")), int(b.get("x", 0)), int(b.get("y", 0))]
+	var bname := str(b.get("name", "la hoguera"))
+	message.emit(("🔥 Has reavivado en %s." if str(data.get("action", "")) == "rekindle" else "🔥 Descansas en %s: vida y maná al máximo. Si mueres, podrás reavivar aquí.") % bname, "info")
 
 ## Online: la vida llega a 0 por daño del servidor (NPCs, guardias, veneno, correcciones)
 func _check_online_death(killer: String) -> void:
@@ -868,6 +918,13 @@ func open_dialog(npc) -> void:
 		rb.custom_minimum_size = Vector2(110 * f, touch)
 		rb.pressed.connect(func(): resurrect_with(npc))
 		row.add_child(rb)
+	if is_bonfire(npc) and game_state.player:
+		var bb := Button.new()
+		bb.name = "Bonfire"
+		bb.text = "🔥 Reavivar" if game_state.player.is_ghost else "🔥 Descansar"
+		bb.custom_minimum_size = Vector2(130 * f, touch)
+		bb.pressed.connect(func(): use_bonfire(npc))
+		row.add_child(bb)
 	var has_shop := not GameData.shop(npc.npc_type).is_empty()
 	if has_shop:
 		var tb := Button.new()

@@ -121,6 +121,22 @@ func _initialize() -> void:
 	nc._on_local_player_died("Lobo")
 	_check(gs.player.is_ghost, "offline: también quedas fantasma")
 	_check(nc.resurrect_with(priest) and gs.player.is_alive and not gs.player.is_ghost and gs.player.hp == gs.player.max_hp, "offline: el sacerdote te resucita con la vida llena")
+	# Hogueras (offline): descansar la hace tuya; de fantasma solo reavivas en la tuya
+	var fire_a := NPCEntity.new()
+	fire_a.setup_town({"type": "bonfire", "name": "Hoguera A", "x": 3, "y": 3})
+	var fire_b := NPCEntity.new()
+	fire_b.setup_town({"type": "bonfire", "name": "Hoguera B", "x": 9, "y": 9})
+	_check(NPCController.is_bonfire(fire_a) and not NPCController.is_bonfire(priest), "la hoguera se reconoce")
+	gs.player.hp = 1
+	_check(nc.use_bonfire(fire_a) and gs.player.hp == gs.player.max_hp, "descansar en la hoguera te cura")
+	gs.player.die("Lobo")
+	nc._on_local_player_died("Lobo")
+	_check(not nc.use_bonfire(fire_b) and gs.player.is_ghost, "otra hoguera no te reaviva")
+	_check(nc.use_bonfire(fire_a) and not gs.player.is_ghost, "reavivas en tu hoguera")
+	nc._on_bonfire_result({"success": false, "reason": "x"})
+	_check(not gs.player.is_ghost, "un rechazo no cambia tu estado")
+	fire_a.free()
+	fire_b.free()
 	priest.free()
 	vendor.free()
 	gs.is_online = was_online
