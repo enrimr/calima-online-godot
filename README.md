@@ -2,7 +2,7 @@
 
 Godot 4 client for **Calima Online**, a 2D online RPG. It connects to the
 [game server](https://github.com/enrimr/calima-online-server) and plays together with the
-[web client](https://github.com/enrimr/calima-online). Exports to desktop and web.
+[web client](https://github.com/enrimr/game-web-argentum-web-clone). Exports to desktop and web.
 Spanish docs from earlier development: [`docs/README.es.md`](docs/README.es.md).
 
 ## Run
