@@ -73,3 +73,19 @@ static func parse_api_url(value: String) -> String:
 	if not (url.begins_with("http://") or url.begins_with("https://")):
 		return ""
 	return url
+
+## http://host:3000/api -> http://host:3000/api/content/version (nombre/logo y versión del contenido)
+static func content_version_url(api_base_url: String) -> String:
+	return health_url(api_base_url).trim_suffix("/health") + "/api/content/version"
+
+## Nombre del juego configurado en el servidor (GAME_NAME) o "" si no se sabe
+static func parse_game_name(http_code: int, body: String) -> String:
+	if http_code != 200:
+		return ""
+	var json := JSON.new()
+	if json.parse(body) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return ""
+	var branding = json.data.get("branding", null)
+	if typeof(branding) != TYPE_DICTIONARY or typeof(branding.get("name", null)) != TYPE_STRING:
+		return ""
+	return String(branding.name).strip_edges().left(60)
