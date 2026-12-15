@@ -253,6 +253,8 @@ var server_status_dot: Label = null
 var server_status_label: Label = null
 var server_online: bool = false
 var _status_http: HTTPRequest = null
+var _branding_http: HTTPRequest = null
+var game_name := "Calima Online"
 
 func _create_server_status(parent: VBoxContainer) -> void:
 	var row = HBoxContainer.new()
@@ -282,6 +284,29 @@ func _create_server_status(parent: VBoxContainer) -> void:
 	timer.timeout.connect(_check_server_status)
 	add_child(timer)
 	_check_server_status.call_deferred()
+	_load_branding.call_deferred()
+
+## Nombre del juego configurable en el servidor (GAME_NAME → GET /api/content/version)
+func _load_branding() -> void:
+	_branding_http = HTTPRequest.new()
+	_branding_http.timeout = 8.0
+	add_child(_branding_http)
+	_branding_http.request_completed.connect(_on_branding_response)
+	var api = get_node_or_null("/root/ApiClient")
+	var base_url: String = api.get_base_url() if api else "http://localhost:3000/api"
+	_branding_http.request(ServerStatus.content_version_url(base_url))
+
+func _on_branding_response(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return
+	var name_from_server := ServerStatus.parse_game_name(code, body.get_string_from_utf8())
+	if name_from_server.is_empty():
+		return
+	game_name = name_from_server
+	DisplayServer.window_set_title(game_name)
+	var title := find_child("BrandTitle", true, false) as Label
+	if title:
+		title.text = "Welcome to %s" % game_name
 
 func _check_server_status() -> void:
 	if not _status_http or _status_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -313,7 +338,8 @@ func _create_home_panel(parent: VBoxContainer) -> void:
 	
 	# Título
 	var title = Label.new()
-	title.text = "Welcome to Calima Online"
+	title.name = "BrandTitle"
+	title.text = "Welcome to %s" % game_name
 	title.add_theme_font_size_override("font_size", 24)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(title)
