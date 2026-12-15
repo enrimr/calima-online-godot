@@ -308,7 +308,9 @@ func _draw() -> void:
 	var lk := look
 	if lk == "":
 		lk = resolve_look(kind, npc_type, display_name, hostile)
-	if CREATURE_LOOKS.has(lk):
+	if lk == "bonfire":
+		_draw_bonfire(ts)
+	elif CREATURE_LOOKS.has(lk):
 		_draw_creature(lk)
 	else:
 		_draw_person(lk)
@@ -370,6 +372,7 @@ static func resolve_look(k: String, type: String, n: String, is_hostile: bool) -
 const ROLE_BY_PREFIX := {
 	"banker": "banker", "blacksmith": "blacksmith", "merchant": "merchant", "alchemist": "alchemist",
 	"trainer": "trainer", "training": "trainer", "priest": "priest", "guard": "guard", "guide": "guide",
+	"bonfire": "bonfire",
 	"recruiter_kingdom": "recruiter_kingdom", "recruiter_armada": "recruiter_armada", "recruiter": "recruiter_kingdom",
 }
 const ROLE_BY_NAME := {
@@ -402,6 +405,26 @@ func _poly(pts: Array, c: Color) -> void:
 	draw_colored_polygon(PackedVector2Array(pts), c)
 
 ## Humanoide de frente (mismo formato que el jugador) con ropa y accesorios del rol.
+## Hoguera (NPC `bonfire`): piedras, troncos cruzados, espada clavada y llama
+func _draw_bonfire(ts: float) -> void:
+	var cx := ts * 0.5
+	var base := ts * 0.82
+	draw_circle(Vector2(cx, base - ts * 0.2), ts * 0.55, Color(1.0, 0.6, 0.2, 0.18))
+	for i in 6:
+		var ang := PI * float(i) / 5.0
+		draw_circle(Vector2(cx + cos(ang) * ts * 0.36, base - sin(ang) * ts * 0.06), ts * 0.07, Color("6b6b6b"))
+	draw_line(Vector2(cx - ts * 0.3, base), Vector2(cx + ts * 0.22, base - ts * 0.12), Color("5a3a1e"), ts * 0.11)
+	draw_line(Vector2(cx + ts * 0.3, base), Vector2(cx - ts * 0.22, base - ts * 0.12), Color("5a3a1e"), ts * 0.11)
+	draw_line(Vector2(cx, base - ts * 0.08), Vector2(cx, base - ts * 0.72), Color("c9ccd3"), ts * 0.05)
+	draw_line(Vector2(cx - ts * 0.1, base - ts * 0.6), Vector2(cx + ts * 0.1, base - ts * 0.6), Color("8a6a2a"), ts * 0.05)
+	for fl in [[Color("ff5a1f"), 0.26, 0.55], [Color("ffb02e"), 0.18, 0.42], [Color("fff2a8"), 0.09, 0.26]]:
+		var w: float = fl[1]
+		var h: float = fl[2]
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(cx - ts * w, base - ts * 0.08), Vector2(cx - ts * w * 0.6, base - ts * h * 0.6),
+			Vector2(cx, base - ts * h), Vector2(cx + ts * w * 0.6, base - ts * h * 0.6), Vector2(cx + ts * w, base - ts * 0.08)
+		]), fl[0])
+
 func _draw_person(lk: String) -> void:
 	var ts := float(GameConfig.TILE_SIZE)
 	var cols: Array = PERSON_COLORS.get(lk, [body_color.to_html(false), "ffdeba"])
