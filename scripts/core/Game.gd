@@ -5,6 +5,7 @@ extends Node2D
 
 @onready var game_state  # No tipar explícitamente (es autoload)
 var map_renderer: MapRenderer
+var cloud_sea: CloudSea
 var roof_renderer: RoofRenderer
 var tree_renderer: TreeRenderer
 var canopy_renderer: TreeRenderer
@@ -118,6 +119,15 @@ func _setup_nodes() -> void:
 	camera.name = "Camera"
 	add_child(camera)
 	
+	# Mar de nubes de los mapas altos (pantalla, por debajo de la UI)
+	var clouds_layer := CanvasLayer.new()
+	clouds_layer.name = "CloudSeaLayer"
+	add_child(clouds_layer)
+	cloud_sea = CloudSea.new()
+	cloud_sea.camera = camera
+	cloud_sea.visible = false
+	clouds_layer.add_child(cloud_sea)
+
 	# Crear capa de UI
 	ui_layer = CanvasLayer.new()
 	ui_layer.name = "UI"
@@ -159,6 +169,8 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 	tree_renderer.set_layers(layers)
 	canopy_renderer.set_layers(layers)
 	roof_renderer.set_layers(layers)
+	if cloud_sea:
+		cloud_sea.set_map(map_id)
 	_update_camera_limits()
 
 	var player = game_state.player
