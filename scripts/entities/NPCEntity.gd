@@ -26,6 +26,7 @@ var next_move_ms: int = 0
 var next_attack_ms: int = 0
 var _flash := 0.0
 var look: String = ""  # aspecto: rol de ciudad o tipo de enemigo (ver resolve_look)
+var variant: int = 0  # pelaje del caballo / color del pájaro (campo variant del servidor)
 var heading: int = 0  # 0 Sur, 1 Norte, 2 Este, 3 Oeste (como Player.heading)
 
 # --- Animación procedimental (paridad con js/graphics/renderers/EnemyAnimator.js) ---
@@ -118,9 +119,39 @@ func setup_synced(data: Dictionary) -> void:
 	else:
 		body_color = _color_for_name(display_name, hostile)
 		look = resolve_look(kind, npc_type, display_name, hostile)
+	variant = look_variant(look, data.get("variant"), id)
 	var pos: Dictionary = data.get("position", {}) if data.get("position") is Dictionary else {}
 	set_grid(int(pos.get("x", 0)), int(pos.get("y", 0)))
 	queue_redraw()
+
+## Pelajes de caballo [cuerpo, crin y cola, manchas o ""] y colores de pájaro [cuerpo, pecho, pico].
+## Mismas tablas que la web (GodotEnemySprites.js) y LOOK_VARIANTS del servidor.
+const HORSE_COATS := [
+	["8a5a32", "3a2618", ""], ["2a2420", "141010", ""], ["e4e0d8", "a8a098", ""],
+	["b0602a", "7a3a18", ""], ["d8b060", "f2ead0", ""], ["f0ece4", "3a2618", "7a4a28"],
+]
+const BIRD_COLORS := [
+	["8a6a4a", "e8d8c0", "e0a020"], ["c02828", "e86a5a", "f0b020"], ["3a6ac8", "e8eef8", "e0a020"],
+	["e8c020", "f8ec90", "e08020"], ["2a2a2a", "3e3a36", "f0a020"], ["4a9a3a", "c8e8a0", "e0a020"],
+	["7a6a5a", "e06a30", "d09030"],
+]
+
+## FNV-1a de 32 bits (igual que el servidor y la web)
+static func hash_string(s: String) -> int:
+	var h := 2166136261
+	for i in s.length():
+		h = h ^ s.unicode_at(i)
+		h = (h * 16777619) & 0xFFFFFFFF
+	return h
+
+## Variante del dibujo: la del servidor o, si falta, la deducida del instanceId
+static func look_variant(lk: String, server_variant, instance_id: String) -> int:
+	var n := HORSE_COATS.size() if lk == "horse" else (BIRD_COLORS.size() if lk == "bird" else 0)
+	if n == 0:
+		return 0
+	if server_variant is int or server_variant is float:
+		return posmod(int(server_variant), n)
+	return hash_string(instance_id) % n
 
 static func _color_for_name(n: String, is_hostile: bool) -> Color:
 	var lower := n.to_lower()
@@ -637,12 +668,16 @@ func _draw_creature(lk: String) -> void:
 			_r(14, 17, 1, 2, Color.WHITE); _r(17, 17, 1, 2, Color.WHITE)
 		# ── Animales no hostiles (mismo dibujo que GodotEnemySprites.js de la web) ──
 		"horse":
-			c = Color("8a5a32")
-			var mane := Color("3a2618")
+			var coat: Array = HORSE_COATS[posmod(variant, HORSE_COATS.size())]
+			c = Color(coat[0])
+			var mane := Color(coat[1])
 			_poly([Vector2(5, 11), Vector2(0, 13), Vector2(1, 22), Vector2(4, 15)], mane)  # cola
 			for lx in [5, 9, 18, 21]:
 				_r(lx, 19, 2.5, 10, c.darkened(0.25)); _r(lx, 28, 2.5, 1.5, Color("2a1a10"))
 			_r(4, 10, 20, 10, c); _r(4, 17, 20, 3, c.darkened(0.2))
+			if coat[2] != "":  # manchas (pío)
+				var patch := Color(coat[2])
+				_r(6, 11, 6, 5, patch); _r(15, 13, 5, 5, patch); _r(22, 3, 4, 3, patch)
 			_poly([Vector2(18, 11), Vector2(21, 3), Vector2(26, 3), Vector2(24, 13)], c)  # cuello
 			_r(22, 2, 6, 6, c); _r(26, 5, 5, 4, c.lightened(0.15))
 			_poly([Vector2(19, 4), Vector2(21, 1), Vector2(23, 2), Vector2(21, 12), Vector2(18, 12)], mane)  # crin
@@ -685,14 +720,15 @@ func _draw_creature(lk: String) -> void:
 			_poly([Vector2(23, 12), Vector2(26, 13.5), Vector2(23, 15)], Color("f0b020"))
 			_r(20, 15.5, 2, 2.5, Color("d02020")); _r(21, 12, 1.5, 1.5, Color.BLACK)
 		"bird":
-			c = Color("8a6a4a")
+			var plumage: Array = BIRD_COLORS[posmod(variant, BIRD_COLORS.size())]
+			c = Color(plumage[0])
 			draw_line(Vector2(14, 26), Vector2(13, 29), Color("c08040"), 1.0); draw_line(Vector2(17, 26), Vector2(17, 29), Color("c08040"), 1.0)
 			_poly([Vector2(10, 21), Vector2(4, 19), Vector2(5, 23)], c.darkened(0.3))
 			draw_circle(Vector2(14, 23), 4.5, c)
-			_r(11, 24, 7, 2.5, Color("e8d8c0"))
+			_r(11, 24, 7, 2.5, Color(plumage[1]))
 			_poly([Vector2(10, 20), Vector2(17, 19), Vector2(14, 25)], c.darkened(0.25))
 			draw_circle(Vector2(19, 19), 3, c)
-			_poly([Vector2(21.5, 18), Vector2(24.5, 19.5), Vector2(21.5, 20.5)], Color("e0a020"))
+			_poly([Vector2(21.5, 18), Vector2(24.5, 19.5), Vector2(21.5, 20.5)], Color(plumage[2]))
 			_r(19.5, 18, 1.2, 1.2, Color.BLACK)
 		"worm":
 			c = Color("e08a8a")
