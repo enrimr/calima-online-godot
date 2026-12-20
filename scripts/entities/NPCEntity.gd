@@ -37,7 +37,7 @@ const TELEPORT_DISTANCE := 2.5 # más casillas que esto = aparece directamente
 ## Estilo de movimiento por aspecto del monstruo (el resto camina)
 const MOTION_BY_LOOK := {
 	"bat": "hover", "elemental": "hover", "dragon": "hover", "great_dragon": "hover", "magma_dragon": "hover", "wyrmling": "hover",
-	"slime": "blob", "spider": "scuttle", "giant_lizard": "scuttle", "scorpion": "scuttle", "crab": "scuttle",
+	"slime": "blob", "spider": "scuttle", "giant_lizard": "scuttle", "tibicena": "gallop", "scorpion": "scuttle", "crab": "scuttle",
 	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop", "majorera_goat": "gallop", "camel": "gallop", "monoloco": "gallop",
 	"horse": "gallop", "sheep": "gallop", "chicken": "scuttle", "worm": "blob", "bird": "fly",
 }
@@ -411,7 +411,7 @@ const ROLE_BY_NAME := {
 	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
 	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
 }
-const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "scorpion", "crab", "wyrmling", "magma_dragon", "giant_lizard", "majorera_goat", "camel", "monster"]
+const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "scorpion", "crab", "wyrmling", "magma_dragon", "giant_lizard", "majorera_goat", "camel", "tibicena", "guayota", "monster"]
 
 ## Ropa y piel por rol/raza: [túnica, piel]
 const PERSON_COLORS := {
@@ -644,6 +644,32 @@ func _draw_creature(lk: String) -> void:
 			for sx in [5, 10, 15]: _r(sx, 17, 2, 2, Color("7a7a5a"))
 			_r(20, 14, 11, 7, c); _r(29, 17, 3, 3, c.darkened(0.1))
 			_r(22, 18, 4, 2, Color("5a8ac8")); _r(27, 15, 2, 2, Color.BLACK)
+		"tibicena":  # perro demoníaco guanche (mismo dibujo que la web)
+			c = Color("1c1a1e")
+			var dark := Color("0c0b0e")
+			_poly([Vector2(4, 13), Vector2(-3, 6), Vector2(-1, 9), Vector2(1, 15)], c.darkened(0.2))
+			_r(4, 12, 18, 10, c); _r(4, 19, 18, 3, dark)
+			_poly([Vector2(12, 12), Vector2(14, 6), Vector2(16, 12)], Color("2c2830"))
+			_poly([Vector2(16, 12), Vector2(18, 5), Vector2(20, 11)], Color("2c2830"))
+			for lx in [5, 9, 16, 20]: _r(lx, 22, 3, 7, dark)
+			_r(19, 6, 11, 9, c); _r(27, 10, 6, 4, Color("26232a"))
+			_poly([Vector2(20, 6), Vector2(21, 0), Vector2(24, 6)], dark)
+			_poly([Vector2(24, 6), Vector2(26, 0), Vector2(28, 6)], dark)
+			_r(24, 7, 4, 4, Color(1, 0.16, 0.16, 0.35)); _r(25, 8, 2, 2, Color("ff2020"))
+			_r(29, 14, 1, 2, Color.WHITE); _r(31, 14, 1, 2, Color.WHITE)
+		"guayota":  # demonio del volcán: basalto con grietas de lava y corona de fuego
+			c = Color("3a1a14")
+			_r(9, 22, 5, 8, c.darkened(0.3)); _r(18, 22, 5, 8, c.darkened(0.3))
+			_r(7, 10, 18, 13, c)
+			_r(10, 13, 1, 6, Color("ff7a18")); _r(15, 12, 1, 8, Color("ff9a30")); _r(21, 14, 1, 5, Color("ff7a18")); _r(11, 18, 5, 1, Color("ff7a18"))
+			_r(2, 11, 5, 11, c); _r(25, 11, 5, 11, c)
+			_r(2, 21, 5, 3, Color("ff5a10")); _r(25, 21, 5, 3, Color("ff5a10"))
+			_r(10, 1, 12, 10, c)
+			_poly([Vector2(11, 1), Vector2(13, -4), Vector2(16, 0), Vector2(19, -4), Vector2(21, 1)], Color("ff8a20"))
+			_poly([Vector2(10, 3), Vector2(5, -6), Vector2(12, 1)], Color("e8dcc0"))
+			_poly([Vector2(22, 3), Vector2(27, -6), Vector2(20, 1)], Color("e8dcc0"))
+			_r(12, 5, 3, 2, Color("ffd030")); _r(17, 5, 3, 2, Color("ffd030"))
+			_r(13, 8, 6, 2, Color("ff6a10"))
 		"majorera_goat":  # cabra majorera pinta
 			c = Color("8a5a32")
 			_r(4, 12, 18, 9, c); _r(10, 12, 7, 6, Color("f0ece4")); _r(4, 18, 18, 3, c.darkened(0.2))

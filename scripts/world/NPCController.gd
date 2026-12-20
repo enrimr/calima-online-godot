@@ -64,6 +64,7 @@ func setup(p_ui_layer: CanvasLayer) -> void:
 			"npc_loot_dropped": _on_npc_loot,
 			"npc_attacked_player": _on_npc_attacked_player,
 			"npc_combat_action": _on_npc_combat_action,
+			"npc_breath_charge": _on_npc_breath_charge,
 			"attack_npc_result": _on_attack_npc_result,
 			"npc_status_changed": _on_npc_status_changed,
 			"player_status_changed": _on_player_status_changed,
@@ -769,8 +770,13 @@ func _on_npc_loot(data: Dictionary) -> void:
 
 func _on_npc_attacked_player(data: Dictionary) -> void:
 	var dmg := int(data.get("damage", 0))
-	if str(data.get("ability", "")) == "fire_breath":
+	var ability := str(data.get("ability", ""))
+	if ability == "fire_breath":
 		message.emit("¡%s te abrasa con su aliento y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
+	elif ability == "shadow_leap":
+		message.emit("¡%s salta desde la sombra y te muerde: %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
+	elif ability == "lava_eruption":
+		message.emit("¡La lava de %s te quema y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
 	else:
 		message.emit("%s te ataca y te causa %d de daño!" % [str(data.get("npcName", "NPC")), dmg], "combat")
 	var player = game_state.player
@@ -781,6 +787,18 @@ func _on_npc_attacked_player(data: Dictionary) -> void:
 		player.hp = maxi(0, player.hp - dmg)
 		player.hp_changed.emit(player.hp, player.max_hp)
 		_check_online_death(str(data.get("npcName", "NPC")))
+
+## Un jefe prepara su ataque especial: aviso para apartarse
+func _on_npc_breath_charge(data: Dictionary) -> void:
+	var npc_name := str(data.get("npcName", "NPC"))
+	var ability := str(data.get("ability", "fire_breath"))
+	var mine: bool = socket_client and socket_client.is_my_socket_id(str(data.get("targetSocketId", "")))
+	if ability == "lava_eruption":
+		message.emit("¡%s hace temblar el suelo! Sal del círculo de lava." % npc_name, "combat")
+	elif mine and ability == "shadow_leap":
+		message.emit("¡%s se agazapa en la sombra para saltar sobre ti! Aléjate." % npc_name, "combat")
+	elif mine:
+		message.emit("¡%s toma aire para escupir fuego! Aléjate." % npc_name, "combat")
 
 ## Otro jugador del mapa recibe un ataque: el NPC embiste hacia él
 func _on_npc_combat_action(data: Dictionary) -> void:

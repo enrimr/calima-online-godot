@@ -33,6 +33,9 @@ const STATS := {
 	"worm": {"hp": 6, "move": 5000, "attack": 2000, "dmg": [1, 1], "gold": [0, 0], "exp": 1, "color": "e08a8a", "name": "Gusano"},
 	"cow": {"hp": 45, "move": 4500, "attack": 2000, "dmg": [1, 2], "gold": [0, 0], "exp": 4, "color": "f0ece4", "name": "Vaca"},
 	"sheep": {"hp": 30, "move": 4000, "attack": 2000, "dmg": [1, 2], "gold": [0, 0], "exp": 3, "color": "f2efe6", "name": "Oveja"},
+	"giant_lizard": {"hp": 140, "move": 800, "attack": 1400, "dmg": [8, 14], "gold": [20, 55], "exp": 120, "color": "4a4a3a", "name": "Lagarto Gigante"},
+	"tibicena": {"hp": 600, "move": 420, "attack": 1000, "dmg": [28, 44], "gold": [300, 600], "exp": 1800, "color": "1c1a1e", "name": "Tibicena"},
+	"guayota": {"hp": 1300, "move": 600, "attack": 1200, "dmg": [40, 62], "gold": [900, 1600], "exp": 4500, "color": "3a1a14", "name": "Guayota"},
 	"demon": {"hp": 80, "move": 550, "attack": 1300, "dmg": [18, 28], "gold": [30, 60], "exp": 150, "color": "8a1c2b", "name": "Demonio"},
 }
 
