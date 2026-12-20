@@ -75,6 +75,20 @@ func _draw_obstacle(rect: Rect2, tile: int) -> void:
 			draw_circle(c - Vector2(4, 6), r * 0.4, WorldMaps.tile_color(tile).lightened(0.15))
 		27:  # cactus
 			draw_rect(Rect2(c - Vector2(3, r), Vector2(6, r * 2)), WorldMaps.tile_color(tile))
+		39:  # drago: tronco gris y copa ancha en paraguas
+			draw_rect(Rect2(c + Vector2(-3, 0), Vector2(6, r + 2)), Color("8a8478"))
+			for dx in [-8.0, -4.0, 0.0, 4.0, 8.0]:
+				draw_circle(c + Vector2(dx, -6), r * 0.35, WorldMaps.tile_color(tile))
+		40:  # pino canario: tronco rojizo y copa estrecha
+			draw_rect(Rect2(c + Vector2(-1.5, 0), Vector2(3, r + 2)), Color("7a4a2a"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r - 3), c + Vector2(r * 0.6, 2), c + Vector2(-r * 0.6, 2)]), WorldMaps.tile_color(tile))
+		41:  # cardón: varios brazos verticales
+			for dx in [-8.0, -4.0, 0.0, 4.0, 8.0]:
+				var hh: float = r * (1.6 - abs(dx) / 10.0)
+				draw_rect(Rect2(c + Vector2(dx - 1.5, r - hh), Vector2(3, hh)), WorldMaps.tile_color(tile))
+		42:  # tabaiba: arbusto bajo y redondo
+			for p in [Vector2(-5, 3), Vector2(0, 0), Vector2(5, 3)]:
+				draw_circle(c + p, r * 0.4, WorldMaps.tile_color(tile))
 		_:  # rocas, montañas, muros, columnas
 			draw_rect(rect.grow(-2), WorldMaps.tile_color(tile))
 			draw_rect(Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x * 0.4, 4)),

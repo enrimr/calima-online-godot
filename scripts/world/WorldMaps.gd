@@ -17,7 +17,7 @@ const DEFAULT_MAP := "newbie_city"
 # Igual que MapManager.WALKABLE_TILES / BLOCKED_TILES en el servidor
 # Igual que isTileWalkable() del front web (TileTypes.js)
 const WALKABLE_BASE := [0, 6, 8, 9, 11, 14, 17, 19, 20, 21, 28, 31, 32, 38]
-const BLOCKED_PROPS := [2, 3, 22, 23, 26, 27, 29, 24, 36, 37]
+const BLOCKED_PROPS := [2, 3, 22, 23, 26, 27, 29, 24, 36, 37, 39, 40, 41, 42]
 
 static var _cache: Dictionary = {}
 
@@ -248,8 +248,12 @@ static func tile_color(tile: int) -> Color:
 		36: return Color("7d7468")  # RUINS_WALL
 		37: return Color("a8a091")  # COLUMN
 		38: return Color("8b6a3e")  # BRIDGE
+		39: return Color("4f8a3a")  # DRAGO
+		40: return Color("2e5a32")  # CANARY_PINE
+		41: return Color("3f7a3a")  # CARDON
+		42: return Color("6a9a3a")  # TABAIBA
 		_: return Color("ff00ff")
 
 ## Tiles que se dibujan como "objeto" encima del suelo (árboles, rocas...)
 static func is_obstacle_decoration(tile: int) -> bool:
-	return tile in [2, 3, 22, 23, 24, 26, 27, 34, 36, 37]
+	return tile in [2, 3, 22, 23, 24, 26, 27, 34, 36, 37, 39, 40, 41, 42]
