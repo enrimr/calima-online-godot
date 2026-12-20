@@ -37,8 +37,8 @@ const TELEPORT_DISTANCE := 2.5 # más casillas que esto = aparece directamente
 ## Estilo de movimiento por aspecto del monstruo (el resto camina)
 const MOTION_BY_LOOK := {
 	"bat": "hover", "elemental": "hover", "dragon": "hover", "great_dragon": "hover", "magma_dragon": "hover", "wyrmling": "hover",
-	"slime": "blob", "spider": "scuttle", "scorpion": "scuttle", "crab": "scuttle",
-	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop", "monoloco": "gallop",
+	"slime": "blob", "spider": "scuttle", "giant_lizard": "scuttle", "scorpion": "scuttle", "crab": "scuttle",
+	"wolf": "gallop", "bear": "gallop", "mountain_goat": "gallop", "majorera_goat": "gallop", "camel": "gallop", "monoloco": "gallop",
 	"horse": "gallop", "sheep": "gallop", "chicken": "scuttle", "worm": "blob", "bird": "fly",
 }
 const FLIGHT_MIN := 0.9          # s de vuelo de un pájaro (más largo cuanto más lejos)
@@ -411,7 +411,7 @@ const ROLE_BY_NAME := {
 	"maestro": "trainer", "entrenador": "trainer", "sacerdot": "priest", "clérigo": "priest", "clerigo": "priest",
 	"guardia": "guard", "guía": "guide", "guia": "guide", "capitán": "recruiter_kingdom", "almirante": "recruiter_armada",
 }
-const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "scorpion", "crab", "wyrmling", "magma_dragon", "monster"]
+const CREATURE_LOOKS := ["horse", "chicken", "bird", "worm", "cow", "sheep", "wolf", "bear", "mountain_goat", "spider", "bat", "slime", "dragon", "great_dragon", "lion", "monoloco", "elemental", "cave_golem", "skeleton", "scorpion", "crab", "wyrmling", "magma_dragon", "giant_lizard", "majorera_goat", "camel", "monster"]
 
 ## Ropa y piel por rol/raza: [túnica, piel]
 const PERSON_COLORS := {
@@ -636,6 +636,29 @@ func _draw_creature(lk: String) -> void:
 			_r(18, 5, 12, 11, c); _r(27, 10, 5, 5, Color("b08a60"))
 			draw_circle(Vector2(20, 5), 3, c); draw_circle(Vector2(27, 5), 3, c)
 			_r(31, 11, 2, 2, Color.BLACK); _r(24, 8, 2, 2, Color.BLACK)
+		"giant_lizard":  # lagarto gigante canario (mismo dibujo que la web)
+			c = Color("4a4a3a")
+			_poly([Vector2(2, 20), Vector2(-6, 24), Vector2(-6, 26), Vector2(4, 24)], c.darkened(0.15))
+			_r(2, 16, 20, 8, c); _r(2, 22, 20, 2, c.darkened(0.3))
+			for lx in [3, 8, 15, 19]: _r(lx, 24, 3, 4, c.darkened(0.3))
+			for sx in [5, 10, 15]: _r(sx, 17, 2, 2, Color("7a7a5a"))
+			_r(20, 14, 11, 7, c); _r(29, 17, 3, 3, c.darkened(0.1))
+			_r(22, 18, 4, 2, Color("5a8ac8")); _r(27, 15, 2, 2, Color.BLACK)
+		"majorera_goat":  # cabra majorera pinta
+			c = Color("8a5a32")
+			_r(4, 12, 18, 9, c); _r(10, 12, 7, 6, Color("f0ece4")); _r(4, 18, 18, 3, c.darkened(0.2))
+			for lx in [5, 9, 16, 20]: _r(lx, 21, 2, 8, Color("3a2618"))
+			_r(20, 6, 8, 8, Color("f0ece4")); _r(26, 9, 4, 4, Color("e0d8cc")); _r(24, 8, 4, 2, c)
+			_r(24, 14, 2, 4, Color("c8c0b0"))
+			_poly([Vector2(21, 7), Vector2(17, 1), Vector2(15, 3), Vector2(19, 8)], Color("5a4a30"))
+			_r(25, 9, 2, 2, Color.BLACK)
+		"camel":  # dromedario
+			c = Color("c8a064")
+			_r(4, 12, 20, 8, c); draw_circle(Vector2(13, 11), 5, c); _r(4, 18, 20, 2, c.darkened(0.2))
+			for lx in [5, 9, 18, 22]: _r(lx, 20, 2, 10, c.darkened(0.15))
+			_poly([Vector2(22, 13), Vector2(26, 6), Vector2(28, 6), Vector2(25, 14)], c)
+			_r(25, 3, 8, 5, c); _r(31, 5, 2, 3, c.darkened(0.15))
+			_r(28, 4, 2, 2, Color.BLACK); _r(1, 13, 3, 2, c.darkened(0.3))
 		"mountain_goat":
 			c = Color("d9d0b8")
 			_r(4, 12, 18, 9, c); _r(4, 18, 18, 3, c.darkened(0.2))

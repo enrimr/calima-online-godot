@@ -218,10 +218,10 @@ static func pick_variant(variants: Array, x: int, y: int) -> Texture2D:
 static func base_texture(tile: int, x: int, y: int) -> Texture2D:
 	_ensure()
 	match tile:
-		0, 2, 3, 34: return pick_variant(_cache.grass, x, y)
+		0, 2, 3, 34, 39, 40: return pick_variant(_cache.grass, x, y)
 		1: return pick_variant(_cache.water, x, y)
 		8: return pick_variant(_cache.path, x, y)
-		20, 21, 26, 27, 28: return pick_variant(_cache.sand, x, y)
+		20, 21, 26, 27, 28, 41, 42: return pick_variant(_cache.sand, x, y)
 		_: return null
 
 ## Objeto que va encima del suelo (árbol / roca), o null
