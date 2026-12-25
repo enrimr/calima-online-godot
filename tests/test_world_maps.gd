@@ -32,6 +32,21 @@ func _initialize() -> void:
 	_check(t.get("targetMap") == "forest_outskirts_1" and t.get("targetY") == tf.map.size() - 2, "borde norte -> forest_outskirts_1")
 	var fo3 := WorldMaps.build_layers("forest_outskirts_3")
 	_check(WorldMaps.get_edge_transition(fo3, 59, 19, 1, 0).is_empty(), "sin mapa al este no hay transición")
+	# Mundo continuo: mapas contiguos con la misma geometría que la llegada por el borde
+	var nbs := WorldMaps.get_neighbors(tf)
+	var north: Dictionary = {}
+	for n in nbs:
+		if n.dir == "north":
+			north = n
+	_check(not north.is_empty() and north.map_id == "forest_outskirts_1", "training_fields ve al norte forest_outskirts_1")
+	if not north.is_empty():
+		# El jugador en (10, 0) aparece en (10, H-2) del mapa norte: mismo sitio en pantalla
+		var land: Vector2i = Vector2i(t.targetX, t.targetY) + north.offset
+		_check(land == Vector2i(10, 0), "la llegada al norte coincide con la casilla del borde (sin salto)")
+	var east_off := WorldMaps.neighbor_offset("east", 60, 40, 60, 40)
+	_check(Vector2i(ce.targetX, ce.targetY) + east_off == Vector2i(59, 19), "la llegada al este coincide con la casilla del borde")
+	var fo3_dirs: Array = WorldMaps.get_neighbors(fo3).map(func(n): return n.dir)
+	_check(not fo3_dirs.has("east"), "sin mapa al este no se pinta vecino (borde negro como antes)")
 	for id in ["bandit_cave", "forest_crypt", "mountain_dungeon_deep"]:
 		_check(WorldMaps.has_map(id), "mapa nuevo %s empaquetado" % id)
 	_check(WorldMaps.is_walkable(tf, WorldMaps.find_walkable_near(tf, 0, 0).x, WorldMaps.find_walkable_near(tf, 0, 0).y), "find_walkable_near devuelve casilla caminable")

@@ -191,6 +191,41 @@ static func get_edge_transition(layers: Dictionary, x: int, y: int, dx: int, dy:
 		"west": tx = w - 2
 	return {"targetMap": target, "targetX": tx, "targetY": ty, "direction": dir}
 
+## Mundo continuo: mapas contiguos y su desplazamiento (en casillas) respecto al
+## mapa actual. Misma geometría que la regla de llegada de get_edge_transition
+## (fila 0 = fila H-2 del mapa norte): los mapas se solapan 2 casillas, así que
+## al cruzar el borde el jugador y lo que le rodea quedan en el mismo sitio.
+## Devuelve [{ "dir", "map_id", "layers", "offset": Vector2i }].
+const EDGE_OVERLAP := 2
+
+static func neighbor_offset(dir: String, cur_w: int, cur_h: int, n_w: int, n_h: int) -> Vector2i:
+	match dir:
+		"north": return Vector2i(0, -(n_h - EDGE_OVERLAP))
+		"south": return Vector2i(0, cur_h - EDGE_OVERLAP)
+		"west": return Vector2i(-(n_w - EDGE_OVERLAP), 0)
+		"east": return Vector2i(cur_w - EDGE_OVERLAP, 0)
+	return Vector2i.ZERO
+
+static func get_neighbors(layers: Dictionary) -> Array:
+	var out: Array = []
+	var base: Array = layers.get("map", [])
+	if base.is_empty():
+		return out
+	var adj: Dictionary = layers.get("adjacent_maps", {})
+	for dir in ["north", "south", "east", "west"]:
+		var id = adj.get(dir)
+		if not id or not has_map(str(id)):
+			continue
+		var nl := build_layers(str(id))
+		var nb: Array = nl.get("map", [])
+		if nb.is_empty():
+			continue
+		out.append({
+			"dir": dir, "map_id": str(id), "layers": nl,
+			"offset": neighbor_offset(dir, base[0].size(), base.size(), nb[0].size(), nb.size())
+		})
+	return out
+
 ## Busca la casilla caminable más cercana a (x, y) (para no aparecer dentro de un muro)
 static func find_walkable_near(layers: Dictionary, x: int, y: int, max_radius: int = 8) -> Vector2i:
 	if is_walkable(layers, x, y):

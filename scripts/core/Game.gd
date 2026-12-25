@@ -5,6 +5,7 @@ extends Node2D
 
 @onready var game_state  # No tipar explícitamente (es autoload)
 var map_renderer: MapRenderer
+var neighbor_root: Node2D  # mundo continuo: mapas contiguos pintados junto al borde
 var cloud_sea: CloudSea
 var roof_renderer: RoofRenderer
 var tree_renderer: TreeRenderer
@@ -84,6 +85,10 @@ func _ready() -> void:
 
 func _setup_nodes() -> void:
 	# Renderizador de los mapas del servidor (un solo nodo, dibujado con _draw)
+	# Mapas contiguos detrás del actual (el actual tapa las 2 casillas de solape)
+	neighbor_root = Node2D.new()
+	neighbor_root.name = "NeighborMaps"
+	add_child(neighbor_root)
 	map_renderer = MapRenderer.new()
 	map_renderer.name = "MapRenderer"
 	add_child(map_renderer)
@@ -175,6 +180,7 @@ func load_map(map_id: String, x: int = -1, y: int = -1, use_spawn: bool = false)
 	roof_renderer.set_layers(layers)
 	if cloud_sea:
 		cloud_sea.set_map(map_id)
+	_update_neighbors(layers)
 	_update_camera_limits()
 
 	var player = game_state.player
@@ -250,13 +256,38 @@ func _system_message(text: String, type: String = "info") -> void:
 	if chat_box:
 		chat_box.add_message("Sistema", text, type)
 
+var _neighbor_dirs: Dictionary = {}
+
+## Mundo continuo: pinta los mapas contiguos (suelo y árboles) alrededor del actual
+func _update_neighbors(layers: Dictionary) -> void:
+	_neighbor_dirs.clear()
+	if not neighbor_root:
+		return
+	for c in neighbor_root.get_children():
+		c.queue_free()
+	var ts := float(GameConfig.TILE_SIZE)
+	for n in WorldMaps.get_neighbors(layers):
+		_neighbor_dirs[n.dir] = true
+		var holder := Node2D.new()
+		holder.name = "Neighbor_%s" % n.dir
+		holder.position = Vector2(n.offset) * ts
+		var mr := MapRenderer.new()
+		mr.set_layers(n.layers)
+		holder.add_child(mr)
+		var tr := TreeRenderer.new(false)
+		tr.set_layers(n.layers)
+		holder.add_child(tr)
+		neighbor_root.add_child(holder)
+
 func _update_camera_limits() -> void:
 	if not camera or game_state.map.is_empty():
 		return
-	camera.limit_left = 0
-	camera.limit_top = 0
-	camera.limit_right = game_state.map[0].size() * GameConfig.TILE_SIZE
-	camera.limit_bottom = game_state.map.size() * GameConfig.TILE_SIZE
+	# Por los lados con mapa contiguo la cámara no se frena: se ve el mapa vecino
+	var far := 1000000
+	camera.limit_left = -far if _neighbor_dirs.has("west") else 0
+	camera.limit_top = -far if _neighbor_dirs.has("north") else 0
+	camera.limit_right = far if _neighbor_dirs.has("east") else game_state.map[0].size() * GameConfig.TILE_SIZE
+	camera.limit_bottom = far if _neighbor_dirs.has("south") else game_state.map.size() * GameConfig.TILE_SIZE
 
 func _setup_camera() -> void:
 	# La cámara sigue al jugador
