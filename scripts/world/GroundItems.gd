@@ -4,7 +4,9 @@ extends Node2D
 ## Objetos tirados al suelo (como dropItem/pickUpDroppedItem del web, js/systems/Inventory.js
 ## y js/core/ObjectInteraction.js). Persisten por mapa en GameState.dropped_items:
 ##   {map, x, y, itemId, quantity}
-## Igual que en el web son locales del cliente (el servidor no los sincroniza).
+## Lo que se tira desde Godot es local del cliente. El botín de los monstruos (online) lo pone el
+## servidor en el suelo compartido del mapa: llega con ground_items / ground_item_added (con dropId) y
+## se recoge pidiéndolo al servidor (ground_pickup), que devuelve el inventario (ground_picked).
 ## Se recogen al volver a pisar la casilla.
 
 signal message(text: String, type: String)
@@ -12,10 +14,80 @@ signal changed
 
 var game_state: Node
 
+var socket_client: Node
+
 func _ready() -> void:
 	z_index = 2
 	if not game_state:
 		game_state = get_node_or_null("/root/GameState")
+	socket_client = get_node_or_null("/root/SocketClient")
+	if game_state and game_state.is_online and socket_client:
+		socket_client.on("ground_items", on_ground_items)
+		socket_client.on("ground_item_added", add_server_drop)
+		socket_client.on("ground_item_removed", func(d): remove_server_drop(str(d.get("dropId", ""))))
+		socket_client.on("ground_picked", on_ground_picked)
+		socket_client.on("ground_pickup_failed", on_pickup_failed)
+
+func _exit_tree() -> void:
+	if socket_client:
+		socket_client.off_target(self)
+
+# ==================== SUELO DEL SERVIDOR (botín de monstruos) ====================
+
+func _find_drop(drop_id: String):
+	for d in game_state.dropped_items:
+		if str(d.get("dropId", "")) == drop_id:
+			return d
+	return null
+
+## Lista completa de un mapa (al entrar o cambiar de mapa): sustituye los montones del servidor de ese mapa
+func on_ground_items(data: Dictionary) -> void:
+	var map := str(data.get("map", game_state.current_map))
+	game_state.dropped_items = game_state.dropped_items.filter(func(d): return not d.has("dropId") or str(d.map) != map)
+	for d in (data.get("items") if data.get("items") is Array else []):
+		if d is Dictionary:
+			add_server_drop(d, false)
+	refresh()
+
+## Montón del servidor (botín de un monstruo u objeto tirado por otro jugador)
+func add_server_drop(d: Dictionary, redraw := true) -> void:
+	var id := str(d.get("dropId", ""))
+	if id == "" or _find_drop(id) != null:
+		return
+	game_state.dropped_items.append({"map": str(d.get("map", game_state.current_map)), "x": int(d.get("x", 0)),
+		"y": int(d.get("y", 0)), "itemId": str(d.get("itemId", "")), "quantity": int(d.get("qty", 1)), "dropId": id})
+	if redraw:
+		refresh()
+
+func remove_server_drop(drop_id: String) -> void:
+	var d = _find_drop(drop_id)
+	if d != null:
+		game_state.dropped_items.erase(d)
+		refresh()
+
+## El servidor nos da el montón: su inventario pasa a ser el nuestro
+func on_ground_picked(data: Dictionary) -> void:
+	var player = game_state.player
+	if player and data.get("inventory") is Array:
+		player.inventory.clear()
+		for it in data.inventory:
+			if it is Dictionary and it.get("itemId"):
+				player.inventory.append({"itemId": str(it.itemId), "quantity": int(it.get("quantity", 1))})
+	remove_server_drop(str(data.get("dropId", "")))
+	message.emit("¡Recogiste %s!" % ItemSystem.label(str(data.get("itemId", "?")), int(data.get("qty", 1))), "info")
+	changed.emit()
+
+func on_pickup_failed(data: Dictionary) -> void:
+	var d = _find_drop(str(data.get("dropId", "")))
+	if d != null:
+		d.erase("pending")
+	match str(data.get("reason", "")):
+		"unknown":
+			remove_server_drop(str(data.get("dropId", "")))
+		"full":
+			message.emit("¡Inventario lleno! No puedes recoger el objeto.", "warning")
+		"too_far":
+			message.emit("Acércate más para recogerlo.", "warning")
 
 ## Tira qty unidades de id a la casilla del jugador. Devuelve el resultado para el chat.
 func drop(player, id: String, qty: int) -> Dictionary:
@@ -62,6 +134,12 @@ func pick_up_at(player, x: int, y: int) -> void:
 	var picked := false
 	for d in game_state.dropped_items.duplicate():
 		if d.map != game_state.current_map or int(d.x) != x or int(d.y) != y:
+			continue
+		if d.has("dropId"):
+			# Del suelo del servidor: se lo pedimos (una vez) y esperamos a ground_picked
+			if socket_client and not d.get("pending", false):
+				d["pending"] = true
+				socket_client.emit_message("ground_pickup", {"dropId": d.dropId, "inventory": player.inventory.duplicate(true)})
 			continue
 		if ItemSystem.add_item(player, d.itemId, int(d.quantity)):
 			game_state.dropped_items.erase(d)
