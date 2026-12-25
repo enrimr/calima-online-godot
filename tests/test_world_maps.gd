@@ -188,4 +188,13 @@ func _initialize() -> void:
 	_check(not WorldMaps.set_door_open(town, 20, 20, true), "sin puerta no hay nada que abrir")
 
 	print("\n%s (%d fallos)" % ["OK" if failures == 0 else "FALLÓ", failures])
+	# Mundo continuo: contenido del otro lado del borde ('neighbor_view'), ya en casillas del mapa actual
+	var nv := NeighborView.new()
+	nv.apply_view({"map": "training_fields", "players": [{"username": "Ana", "x": 5, "y": -3}],
+		"npcs": [{"name": "Lobo", "x": -2, "y": 4, "behavior": {"hostile": true}}], "items": [{"itemId": "GOLD", "x": 61, "y": 9}]})
+	var ents := nv.entries("training_fields")
+	_check(ents.size() == 3 and ents[0].kind == "player" and ents[0].y == -3, "neighbor_view: jugador del mapa norte en y negativa")
+	_check(ents[1].hostile and ents[2].kind == "gold", "neighbor_view: monstruo hostil y oro del suelo")
+	_check(nv.entries("newbie_city").is_empty(), "neighbor_view de otro mapa se ignora")
+	nv.free()
 	quit(1 if failures > 0 else 0)
