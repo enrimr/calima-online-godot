@@ -136,6 +136,10 @@ func _setup_nodes() -> void:
 	npc_controller.message.connect(_system_message)
 	ground_items.message.connect(_system_message)
 	ground_items.changed.connect(_mark_dirty)
+	npc_controller.loot_on_ground.connect(func(drops: Array):
+		for d in drops:
+			if d is Dictionary:
+				ground_items.add_server_drop(d))
 
 func _generate_initial_map() -> void:
 	var map_id: String = game_state.current_map

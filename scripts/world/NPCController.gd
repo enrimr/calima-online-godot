@@ -8,6 +8,7 @@ class_name NPCController
 ##   (deambular, perseguir y atacar al jugador).
 
 signal message(text: String, type: String)
+signal loot_on_ground(drops: Array)  # montones del botín en el suelo del servidor (npc_loot_dropped)
 ## Se abre un diálogo (en móvil, Game cierra el chat para que no se pisen)
 signal dialog_opened
 ## El jugador pide comerciar con un NPC con tienda (Game abre el panel de comercio)
@@ -751,6 +752,16 @@ func _on_npc_reward(data: Dictionary) -> void:
 
 ## Botín del monstruo que has rematado (el servidor lo manda solo a ti): directo al inventario
 func _on_npc_loot(data: Dictionary) -> void:
+	# El botín cae al suelo donde murió el monstruo (ground_item_added / GroundItems): solo avisamos
+	if data.get("onGround", false):
+		var names: Array = []
+		for it in _arr(data.get("items")):
+			if it is Dictionary:
+				names.append(ItemSystem.label(str(it.get("itemId", "?")), int(it.get("amount", 1))))
+		if not names.is_empty():
+			message.emit("%s ha soltado en el suelo: %s" % [str(data.get("npcName", "El monstruo")), ", ".join(names)], "info")
+		loot_on_ground.emit(_arr(data.get("drops")))
+		return
 	var player = game_state.player if game_state else null
 	var got: Array = []
 	var lost: Array = []
