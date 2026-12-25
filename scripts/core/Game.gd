@@ -12,6 +12,7 @@ var tree_renderer: TreeRenderer
 var canopy_renderer: TreeRenderer
 var npc_controller: NPCController
 var ground_items: GroundItems
+var neighbor_view: NeighborView
 var mobile_controls: Control = null
 var hud: Control = null
 const UIScale = preload("res://scripts/ui/UIScale.gd")
@@ -112,6 +113,10 @@ func _setup_nodes() -> void:
 	ground_items.name = "GroundItems"
 	add_child(ground_items)
 	move_child(ground_items, npc_controller.get_index())
+	# Mundo continuo: lo que hay al otro lado del borde (solo se ve)
+	neighbor_view = NeighborView.new()
+	neighbor_view.name = "NeighborView"
+	add_child(neighbor_view)
 
 	# Techos de los edificios por encima del jugador (z 10)
 	roof_renderer = RoofRenderer.new()
@@ -277,6 +282,12 @@ func _update_neighbors(layers: Dictionary) -> void:
 		var tr := TreeRenderer.new(false)
 		tr.set_layers(n.layers)
 		holder.add_child(tr)
+		# Tejados de sus casas (siempre cerrados: no se entra desde aquí)
+		if n.layers.has("roof_layer"):
+			var rr := RoofRenderer.new()
+			rr.z_index = 15
+			rr.set_layers(n.layers)
+			holder.add_child(rr)
 		neighbor_root.add_child(holder)
 
 func _update_camera_limits() -> void:
