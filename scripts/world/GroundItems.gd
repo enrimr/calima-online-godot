@@ -74,6 +74,13 @@ func on_ground_picked(data: Dictionary) -> void:
 			if it is Dictionary and it.get("itemId"):
 				player.inventory.append({"itemId": str(it.itemId), "quantity": int(it.get("quantity", 1))})
 	remove_server_drop(str(data.get("dropId", "")))
+	# Oro del suelo (tirado por un jugador o soltado por un monstruo): el servidor manda el oro total
+	if str(data.get("itemId", "")) == "GOLD":
+		if player and data.get("gold") != null:
+			player.gold = int(data.gold)
+		message.emit("¡Recogiste %d de oro!" % int(data.get("qty", 0)), "info")
+		changed.emit()
+		return
 	message.emit("¡Recogiste %s!" % ItemSystem.label(str(data.get("itemId", "?")), int(data.get("qty", 1))), "info")
 	changed.emit()
 

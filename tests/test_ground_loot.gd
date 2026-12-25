@@ -52,6 +52,14 @@ func _initialize() -> void:
 	_check(ItemSystem.count(p, "PELT") == 2, "ground_picked pone el inventario del servidor")
 	_check(gs.dropped_items.is_empty(), "desaparece del suelo")
 
+	print("Oro del suelo")
+	p.gold = 10
+	g.add_server_drop({"dropId": "g1", "itemId": "GOLD", "qty": 40, "map": "bosque", "x": 5, "y": 7})
+	g.on_ground_picked({"dropId": "g1", "itemId": "GOLD", "qty": 40, "gold": 50, "inventory": [{"slot": 0, "itemId": "PELT", "quantity": 2}]})
+	_check(p.gold == 50, "ground_picked de oro pone el oro del servidor")
+	_check(ItemSystem.count(p, "PELT") == 2 and ItemSystem.count(p, "GOLD") == 0, "el oro no entra en el inventario")
+	_check(gs.dropped_items.is_empty(), "el oro desaparece del suelo")
+
 	print("Otros casos")
 	g.on_ground_items({"map": "bosque", "items": [{"dropId": "a", "itemId": "FANG", "qty": 1, "map": "bosque", "x": 1, "y": 1}]})
 	_check(gs.dropped_items.size() == 1, "ground_items carga la lista del mapa")
